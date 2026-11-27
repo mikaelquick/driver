@@ -907,9 +907,9 @@ function startWorld() {
     for (let i = 0; i < 5; i++) makeAI('police', true, true);
   }
   for (const c of traffic) { if (c.reinforcement) { c.mode = 'off'; c.obj.root.visible = false; resetCarVisual(c); } else spawnPath(c, 90); }
-  resetLife(); resetSea(); resetFauna(); resetPoliceHeli();
+  resetLife(); resetSea(); resetFauna(); resetPoliceHeli(); resetPowerups();
   wantedT = 0; felony = 0; wanted = false; reinfT = 0; bustT = 0; wreckT = 0; shake = 0; prevInter = false;
-  Object.assign(stats, { time: 0, dist: 0, top: 0, hits: 0, peds: 0 });
+  Object.assign(stats, { time: 0, dist: 0, top: 0, hits: 0, peds: 0, crowns: 0, cops: 0 });
   skidCount = 0; skidGeo.setDrawRange(0, 0);
   camYaw = player.h;
   camera.position.set(player.x, 4, player.z - 9);
@@ -922,7 +922,7 @@ function gameOver(reason) {
   $('overTitle').textContent = reason === 'busted' ? 'TAGEN AV POLISEN!' : player.spider ? 'SPINDELN ÄR KROSSAD!' : player.air ? 'DU KRASCHADE!' : 'BILEN ÄR KVADDAD!';
   $('overTitle').style.color = reason === 'busted' ? '#3b8bff' : '#ff3b3b';
   const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
-  $('overStats').innerHTML = `TID <b>${mm}:${ss}</b><br>DISTANS <b>${(stats.dist / 1000).toFixed(2)} KM</b><br>TOPPFART <b>${Math.round(stats.top)} KM/H</b><br>KROCKAR <b>${stats.hits}</b><br>PÅKÖRDA <b>${stats.peds || 0}</b>`;
+  $('overStats').innerHTML = `TID <b>${mm}:${ss}</b><br>DISTANS <b>${(stats.dist / 1000).toFixed(2)} KM</b><br>TOPPFART <b>${Math.round(stats.top)} KM/H</b><br>KROCKAR <b>${stats.hits}</b><br>PÅKÖRDA <b>${stats.peds || 0}</b><br>KRONOR <b>${stats.crowns || 0}</b> · POLISBILAR UTSLAGNA <b>${stats.cops || 0}</b>`;
   if (engineSnd) engineSnd.setVol(0);
   if (AudioSys.ctx) { AudioSys.sirG.gain.value = 0; AudioSys.scrG.gain.value = 0; AudioSys.traffic.setVol(0); }
   airSilence();
@@ -994,14 +994,6 @@ function update(dt) {
   collideVehicles();
   updatePeds(dt);
 
-  // ---- red light check
-  const [ni, nj] = nearestNode(p.x, p.z), [nx, nz] = nodePos(ni, nj);
-  const inInter = !p.air && !p.spider && Math.abs(p.x - nx) < HALF && Math.abs(p.z - nz) < HALF;
-  if (inInter && !prevInter && sp > 8 && isLit(ni, nj)) {
-    const axis = Math.abs(Math.sin(p.h)) > Math.abs(Math.cos(p.h)) ? 0 : 1;
-    if (lightState(axis) === 'r' && traffic.some(c => c.police && c.mode === 'path' && Math.hypot(c.x - p.x, c.z - p.z) < 75)) { addFelony(.15); showMsg('KÖRDE MOT RÖTT!', 1.6, '#ff4040'); }
-  }
-  prevInter = inInter;
 
   // ---- police logic
   let nearPatrol = 1e9, chasers = 0;
@@ -1015,10 +1007,10 @@ function update(dt) {
       if (c.lostT > 5) { endChase(c); chasers--; }
     }
   }
-  if (kmh > 95 && nearPatrol < 55) addFelony(dt * .3);
   const wasWanted = wanted; wanted = chasers > 0 || PH.st === 'chase';
   wantedT = wanted ? wantedT + dt : 0;
   updatePoliceHeli(dt, wantedT);
+  updatePowerups(dt);
   if (wanted && !wasWanted) reinfT = 10;
   if (!wanted && wasWanted) { showMsg('DU KOM UNDAN!', 2.5, '#39ff88'); felony *= .6; }
   if (wanted) {
@@ -1054,6 +1046,13 @@ function update(dt) {
 }
 
 function addFelony(v) { felony = Math.min(1, felony + v); }
+// someone got killed: the nearest patrols are dispatched straight away
+function policeAlert() {
+  const p = player;
+  const pats = traffic.filter(c => c.police && c.mode === 'path').map(c => [Math.hypot(c.x - p.x, c.z - p.z), c]).filter(a => a[0] < 700).sort((a, b) => a[0] - b[0]);
+  for (const [, c] of pats.slice(0, 2)) startChase(c);
+  if (!pats.length) spawnReinforcement();
+}
 function hurtPlayer(imp, mult) {
   const p = player;
   p.damage = Math.min(1, p.damage + imp * .011 * mult / p.car.durability);
@@ -1159,7 +1158,6 @@ function collideVehicles() {
       other.crushed = true; other.obj.tilt.scale.y = .38; if (other.mode === 'path') toCrashed(other);
       const [ovx, ovz] = [other.vx, other.vz]; other.vx = ovx + p.vx * .3; other.vz = ovz + p.vz * .3;
       p.vx *= .9; p.vz *= .9; p.susV += 3; shake += .4; stats.hits++; AudioSys.crash(impact + 8);
-      addFelony(other.police ? .3 : .12);
       continue;
     }
     if (A.mode === 'path' && impact > 1.2) toCrashed(A);
@@ -1175,7 +1173,6 @@ function collideVehicles() {
       if (B.mode === 'crashed') B.spin += rand(-1, 1) * impact * .12;
       if (involvesP && impact > 2.5) {
         hurtPlayer(impact, other.mode === 'chase' ? .8 : 1); stats.hits++;
-        if (other.mode !== 'chase') addFelony((other.police ? .3 : .12) * Math.min(1, impact / 8 + .3));
       } else if (impact > 4 && Math.hypot(A.x - p.x, A.z - p.z) < 80) AudioSys.crash(impact * .5);
     }
   }
@@ -1329,6 +1326,7 @@ function drawMinimap() {
   }
   g.restore();
   g.setTransform(1, 0, 0, 1, 0, 0);
+  drawCrownMap(g, c, c, c - 3, k);
   g.fillStyle = '#ffe14a'; g.strokeStyle = '#000'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 6, c + 7); g.lineTo(c, c + 3); g.lineTo(c - 6, c + 7); g.closePath(); g.fill(); g.stroke();
   g.lineWidth = 4; g.strokeStyle = wanted ? (Math.floor(performance.now() / 200) % 2 ? '#ff2020' : '#2060ff') : '#d8d8e0';
@@ -1512,6 +1510,7 @@ addEventListener('keydown', e => {
       if (e.code === 'Escape' || e.code === 'Backspace') doAct('toSelect');
       break;
     case 'play':
+      if (choiceKey(e)) break;
       if (e.code === 'Escape') setScreen('pause');
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
       if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
@@ -1574,7 +1573,8 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (screen === 'play') { update(dt); if (screen === 'play') drawHUD(); renderer.render(scene, camera); }
+  if (screen === 'play' && PU.choosing) renderer.render(scene, camera);
+  else if (screen === 'play') { update(dt); if (screen === 'play') drawHUD(); renderer.render(scene, camera); }
   else if (screen === 'pause' || screen === 'over') renderer.render(scene, camera);
   else if (screen !== 'loading') { updateShowroom(dt); renderer.render(showScene, showCam); }
 }

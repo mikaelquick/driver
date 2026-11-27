@@ -1,0 +1,314 @@
+'use strict';
+/* =====================================================================
+   POWER-UPS  —  king crowns spread over the map (radar), pick one and
+   choose an upgrade that is mounted on the vehicle (roof machine gun)
+   ===================================================================== */
+const PU = { built: false, crowns: [], choosing: false, opts: [], sel: 0, gun: null, lvl: {}, relocT: 0, wrecks: [] };
+const CROWN_N = 12;
+
+// upgrade catalogue — more can be added later, the picker shows up to 3
+const POWERS = [
+  { id: 'gun', name: 'KULSPRUTA', icon: 'gun', max: 5,
+    desc: l => l === 0 ? 'Monteras på taket. Skjuter automatiskt på poliser som jagar dig – men bara när den ser dem.' : `Snabbare eld, längre räckvidd och mer skada. (NIVÅ ${l + 1})` },
+];
+
+// ---------------------------------------------------------------- crowns
+function buildCrownMesh() {
+  const P = [], G = [], gold = '#ffc81e', dgold = '#c8901a';
+  const band = new THREE.CylinderGeometry(.62, .55, .38, 10, 1, true); band.translate(0, .19, 0); P.push({ g: band, c: gold });
+  const inner = new THREE.CylinderGeometry(.6, .53, .38, 10, 1, true); inner.scale(-1, 1, 1); inner.translate(0, .19, 0); P.push({ g: inner, c: dgold });
+  for (let i = 0; i < 5; i++) {
+    const a = i / 5 * Math.PI * 2, s = new THREE.ConeGeometry(.17, .5, 4); s.translate(Math.sin(a) * .58, .6, Math.cos(a) * .58); P.push({ g: s, c: gold });
+    const b = new THREE.SphereGeometry(.08, 6, 4); b.translate(Math.sin(a) * .58, .88, Math.cos(a) * .58); G.push({ g: b, c: '#fff6c0' });
+    const gem = new THREE.BoxGeometry(.13, .13, .06); gem.rotateY(a); gem.translate(Math.sin(a) * .63, .2, Math.cos(a) * .63); G.push({ g: gem, c: i % 2 ? '#ff2a4a' : '#30a0ff' });
+  }
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(merge(P), M.vc)); g.add(new THREE.Mesh(merge(G), M.glow));
+  // light pillar so crowns are visible from far away
+  const beamG = new THREE.CylinderGeometry(.35, .9, 26, 8, 1, true); beamG.translate(0, 13, 0);
+  const beam = new THREE.Mesh(beamG, new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+  const holder = new THREE.Group(); holder.add(g); holder.add(beam);
+  holder.userData.spin = g; holder.userData.beam = beam;
+  g.scale.setScalar(1.5);
+  return holder;
+}
+function buildPowerups() {
+  if (PU.built) return; PU.built = true;
+  for (let i = 0; i < CROWN_N; i++) { const m = buildCrownMesh(); scene.add(m); PU.crowns.push({ m, x: 0, y: 0, z: 0, under: false, ph: rand(0, 6) }); }
+  // own tracer pool for the player's gun
+  const tg = new THREE.BoxGeometry(.08, .08, 2.2); tg.translate(0, 0, -1.1);
+  PU.trIM = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: '#ffe070' }), 40);
+  PU.trIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); PU.trIM.frustumCulled = false; scene.add(PU.trIM);
+  PU.tr = []; for (let i = 0; i < 40; i++) { PU.trIM.setMatrixAt(i, L_ZERO); PU.tr.push({ life: 0 }); }
+  PU.ti = 0;
+  // picker UI
+  document.querySelectorAll('#puCards').forEach(el => el.addEventListener('click', e => { const c = e.target.closest('.puCard'); if (c) choosePower(+c.dataset.i); }));
+}
+function placeCrown(cr, near) {
+  const p = player;
+  for (let tries = 0; tries < 40; tries++) {
+    let x, z;
+    if (near) { const a = rand(0, 6.28), d = rand(110, 650); x = p.x + Math.cos(a) * d; z = p.z + Math.sin(a) * d; }
+    else { x = rand(WX0 + 30, WATER_X + 600); z = rand(WZ0 + 30, WZ1 - 30); }
+    if (x < WX0 + 20 || x > WATER_X + 640 || z < WZ0 + 20 || z > WZ1 - 20) continue;
+    if (pushCircle(x, z, 3).hit) continue;
+    const g = groundH(x, z);
+    let y, under = false;
+    if (x > WATER_X && g < -.6) {
+      if (g < -4 && Math.random() < .45) { y = g + 1.7; under = true; }   // on the sea floor
+      else y = 1.3;                                                          // floating at car height
+    } else y = g + 1.3;
+    if (PU.crowns.some(o => o !== cr && Math.hypot(o.x - x, o.z - z) < 120)) continue;
+    Object.assign(cr, { x, y, z, under });
+    cr.m.position.set(x, y, z); cr.m.visible = true; cr.m.userData.beam.visible = !under;
+    return;
+  }
+}
+function resetPowerups() {
+  buildPowerups();
+  PU.lvl = {}; PU.choosing = false; $('puPick').classList.add('hidden');
+  PU.gun = null; PU.wrecks.length = 0;
+  for (const t of PU.tr) t.life = 0;
+  for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
+  for (const c of traffic) c.hp = 100;
+}
+
+// ---------------------------------------------------------------- picker
+function openChoice() {
+  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max);
+  if (!avail.length) { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
+  const opts = avail.sort(() => Math.random() - .5).slice(0, 3);
+  PU.opts = opts; PU.sel = 0; PU.choosing = true;
+  $('puCards').innerHTML = opts.map((pw, i) => {
+    const l = PU.lvl[pw.id] || 0;
+    return `<button class="puCard ${i === 0 ? 'on' : ''}" data-i="${i}"><div class="puIcon pu-${pw.icon}"><i></i><b></b></div><div class="puName">${pw.name}</div><div class="puLvl">${l ? 'NIVÅ ' + (l + 1) : 'NY!'}</div><div class="puDesc">${pw.desc(l)}</div><div class="puKey">${IS_MOBILE ? 'TRYCK' : '[' + (i + 1) + ']'}</div></button>`;
+  }).join('');
+  $('puPick').classList.remove('hidden');
+  for (const k in keys) keys[k] = false;
+  if (typeof resetTouch === 'function') resetTouch();
+  if (engineSnd) engineSnd.setVol(0);
+}
+function markChoice() { document.querySelectorAll('#puCards .puCard').forEach((b, i) => b.classList.toggle('on', i === PU.sel)); }
+function choosePower(i) {
+  if (!PU.choosing) return;
+  const pw = PU.opts[i]; if (!pw) return;
+  const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
+  PU.choosing = false; $('puPick').classList.add('hidden');
+  if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
+  if (AudioSys.ctx) AudioSys.powerUp(1.4);
+  last = performance.now();
+}
+function choiceKey(e) {
+  if (!PU.choosing) return false;
+  const n = { Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2 }[e.code];
+  if (n !== undefined) choosePower(n);
+  else if (e.code === 'ArrowLeft' || e.code === 'KeyA') { PU.sel = (PU.sel + PU.opts.length - 1) % PU.opts.length; markChoice(); }
+  else if (e.code === 'ArrowRight' || e.code === 'KeyD') { PU.sel = (PU.sel + 1) % PU.opts.length; markChoice(); }
+  else if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') choosePower(PU.sel);
+  return true;
+}
+
+// ---------------------------------------------------------------- machine gun
+function gunMount(p) {
+  const o = p.obj;
+  if (p.spider) return [o.tilt, 0, .62, .3, .8];
+  if (p.air === 'heli') return [o.tilt, 0, .48, 2.55, .9];
+  if (p.air === 'plane') return [o.tilt, 0, 3.15, -2.3, 1];
+  return [o.tilt, 0, (o.topY || 1.5) - .05, -.15, 1.3];
+}
+function mountGun() {
+  const p = player;
+  if (PU.gun && PU.gun.owner === p) { PU.gun.lvlBand.scale.x = 1 + PU.lvl.gun * .25; return; }
+  const [parent, x, y, z, s] = gunMount(p);
+  const root = new THREE.Group(), yaw = new THREE.Group(), pitch = new THREE.Group();
+  const B = [], dark = '#2a2c30', steel = '#55595f';
+  boxPart(B, .7, .14, .7, 0, .07, 0, dark);
+  const base = new THREE.Mesh(merge(B), M.vc); root.add(base);
+  const Y = []; boxPart(Y, .16, .5, .16, 0, .35, 0, steel); boxPart(Y, .5, .12, .3, 0, .62, 0, dark);
+  yaw.add(new THREE.Mesh(merge(Y), M.vc)); yaw.position.y = 0;
+  const Pp = [];
+  boxPart(Pp, .34, .3, .7, 0, 0, .05, dark); boxPart(Pp, .2, .22, .3, .27, -.02, -.05, '#4a5a2a');  // receiver + ammo box
+  boxPart(Pp, .08, .08, 1.15, -.07, .02, .85, '#18191b'); boxPart(Pp, .08, .08, 1.15, .07, .02, .85, '#18191b'); // twin barrels
+  boxPart(Pp, .26, .14, .1, 0, .02, 1.4, steel); boxPart(Pp, .04, .2, .04, 0, .22, .3, steel);
+  boxPart(Pp, .5, .32, .04, 0, .12, .45, '#3a3c40');                                                // shield
+  pitch.add(new THREE.Mesh(merge(Pp), M.vc)); pitch.position.y = .78;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(.36, .05, .1), new THREE.MeshBasicMaterial({ color: '#ffd84a' })); band.position.set(0, .17, -.15); pitch.add(band);
+  const flash = new THREE.Mesh(new THREE.BoxGeometry(.5, .5, .5), new THREE.MeshBasicMaterial({ color: '#fff0a0', transparent: true, opacity: .9 }));
+  flash.position.set(0, .02, 1.6); flash.visible = false; pitch.add(flash);
+  const tip = new THREE.Object3D(); tip.position.set(0, .02, 1.5); pitch.add(tip);
+  yaw.add(pitch); root.add(yaw);
+  for (const m of [base, ...yaw.children]) if (m.isMesh) m.userData.noHit = true;
+  root.position.set(x, y, z); root.scale.setScalar(s); parent.add(root);
+  PU.gun = { owner: p, root, yaw, pitch, flash, tip, cd: 0, target: null, scanT: 0, idleT: 0, lvlBand: band, burst: 0 };
+  band.scale.x = 1 + PU.lvl.gun * .25;
+}
+const _pw = new THREE.Vector3(), _pl = new THREE.Vector3(), _pq = new THREE.Quaternion(), _pz = new THREE.Vector3(0, 0, 1), _pm = new THREE.Matrix4(), _ps = new THREE.Vector3(1, 1, 1);
+function gunStats() { const l = PU.lvl.gun || 1; return { range: 70 + l * 12, rate: .13 / (1 + (l - 1) * .35), dmg: 8 + l * 3, acc: .68 + l * .05 }; }
+function clearShot(ax, ay, az, bx, by, bz) {
+  const d = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(d / 2.5);
+  for (let i = 1; i < n; i++) {
+    const f = i / n, x = ax + (bx - ax) * f, y = ay + (by - ay) * f, z = az + (bz - az) * f;
+    if (spInside(x, y, z)) return false;
+    if (y < groundH(x, z) - .3) return false;
+  }
+  return true;
+}
+function targetPos(t, out) {
+  if (t === PH) return out.set(PH.x, PH.y + 1.2, PH.z);
+  return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
+}
+function findTarget(G, st) {
+  const p = player;
+  G.tip.getWorldPosition(_pw);
+  let best = null, bd = st.range;
+  const cand = traffic.filter(c => c.mode === 'chase');
+  if (PH.st === 'chase') cand.push(PH);
+  for (const c of cand) {
+    targetPos(c, _pl);
+    const d = _pl.distanceTo(_pw);
+    if (d < bd && clearShot(_pw.x, _pw.y, _pw.z, _pl.x, _pl.y, _pl.z)) { bd = d; best = c; }
+  }
+  void p;
+  return best;
+}
+function updateGun(dt) {
+  const G = PU.gun, p = player;
+  if (!G || G.owner !== p) return;
+  const st = gunStats();
+  G.scanT -= dt;
+  if (G.scanT <= 0) {
+    G.scanT = .2;
+    G.target = p.wmode === 'under' || wreckT > 0 ? null : findTarget(G, st);
+  }
+  if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
+  if (G.target === PH && PH.st !== 'chase') G.target = null;
+  G.flash.visible = false;
+  if (!G.target) { // idle: slowly sweep around
+    G.idleT += dt;
+    G.yaw.rotation.y += angDiff(G.yaw.rotation.y, Math.sin(G.idleT * .5) * .9) * Math.min(1, dt * 2);
+    G.pitch.rotation.x += (0 - G.pitch.rotation.x) * Math.min(1, dt * 3);
+    return;
+  }
+  // aim (lead the target a little)
+  const t = G.target; targetPos(t, _pl);
+  const tvx = t === PH ? PH.vx : (t.vx || 0), tvz = t === PH ? PH.vz : (t.vz || 0);
+  G.tip.getWorldPosition(_pw);
+  const tt = _pl.distanceTo(_pw) / 260; _pl.x += tvx * tt; _pl.z += tvz * tt;
+  const local = G.root.worldToLocal(_pl.clone());
+  const wantYaw = Math.atan2(local.x, local.z), hd = Math.hypot(local.x, local.z), wantPitch = -Math.atan2(local.y - .78, hd);
+  G.yaw.rotation.y += angDiff(G.yaw.rotation.y, wantYaw) * Math.min(1, dt * 12);
+  G.pitch.rotation.x += (clamp(wantPitch, -.9, .5) - G.pitch.rotation.x) * Math.min(1, dt * 12);
+  const aimed = Math.abs(angDiff(G.yaw.rotation.y, wantYaw)) < .2;
+  G.cd -= dt;
+  if (aimed && G.cd <= 0) {
+    G.cd = st.rate; G.flash.visible = true; G.flash.rotation.z = rand(0, 3);
+    const hit = Math.random() < st.acc;
+    const ex = _pl.x + (hit ? rand(-.6, .6) : rand(-4, 4)), ey = _pl.y + (hit ? rand(-.3, .4) : rand(-1, 2.5)), ez = _pl.z + (hit ? rand(-.6, .6) : rand(-4, 4));
+    const tr = PU.tr[PU.ti = (PU.ti + 1) % PU.tr.length], d = Math.hypot(ex - _pw.x, ey - _pw.y, ez - _pw.z);
+    Object.assign(tr, { sx: _pw.x, sy: _pw.y, sz: _pw.z, ex, ey, ez, t: 0, dur: d / 320, life: 1, hit, tgt: t, dmg: st.dmg });
+    AudioSys.gun(.55);
+    if (Math.random() < .5) spawnSpark(_pw.x, _pw.y, _pw.z, 2);
+  }
+}
+function damageTarget(t, dmg, x, y, z) {
+  for (let k = 0; k < 5; k++) spawnSpark(x, y, z, 5);
+  if (t === PH) {
+    PH.hp = (PH.hp === undefined ? 260 : PH.hp) - dmg;
+    if (PH.hp <= 0 && PH.st === 'chase') { PH.hp = 260; leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); for (let k = 0; k < 6; k++) emitSmoke(PH.x, PH.y, PH.z, true); AudioSys.crash(10); }
+    return;
+  }
+  if (t.mode !== 'chase') return;
+  t.hp = (t.hp === undefined ? 100 : t.hp) - dmg;
+  addFelony(.003);
+  if (t.hp <= 0) {
+    t.hp = 100; toCrashed(t); t.spin = rand(-2, 2); t.crashT = -4;
+    PU.wrecks.push({ c: t, t: 0 });
+    showMsg('POLISBIL UTSLAGEN!', 1.6, '#ffd84a');
+    if (Math.hypot(t.x - player.x, t.z - player.z) < 120) AudioSys.crash(14);
+    stats.cops = (stats.cops || 0) + 1;
+  }
+}
+function updatePuTracers(dt) {
+  for (let i = 0; i < PU.tr.length; i++) {
+    const t = PU.tr[i]; if (t.life <= 0) continue;
+    t.t += dt; const f = Math.min(1, t.t / t.dur);
+    if (f >= 1) {
+      t.life = 0; PU.trIM.setMatrixAt(i, L_ZERO);
+      if (t.hit) damageTarget(t.tgt, t.dmg, t.ex, t.ey, t.ez);
+      else { const g = groundH(t.ex, t.ez); if (t.ey - g < 2.5) { if (t.ex > WATER_X && g < 0) spawnFoam(t.ex, t.ez, .4, rand(2, 4), 0, 0, .5); else spawnSpark(t.ex, g + .1, t.ez, 3); } }
+      continue;
+    }
+    _pw.set(t.ex - t.sx, t.ey - t.sy, t.ez - t.sz).normalize(); _pq.setFromUnitVectors(_pz, _pw);
+    _pl.set(lerp(t.sx, t.ex, f), lerp(t.sy, t.ey, f), lerp(t.sz, t.ez, f));
+    _pm.compose(_pl, _pq, _ps); PU.trIM.setMatrixAt(i, _pm);
+  }
+  PU.trIM.instanceMatrix.needsUpdate = true;
+  for (let i = PU.wrecks.length - 1; i >= 0; i--) {
+    const w = PU.wrecks[i]; w.t += dt;
+    if (w.c.mode !== 'crashed' || w.t > 9) { PU.wrecks.splice(i, 1); continue; }
+    if (Math.random() < dt * 9) emitSmoke(w.c.x + rand(-.8, .8), groundH(w.c.x, w.c.z) + 1.3, w.c.z + rand(-.8, .8), true);
+  }
+}
+
+// ---------------------------------------------------------------- per-frame
+function updatePowerups(dt) {
+  const p = player, T = stats.time;
+  const pickR = p.air ? 6 : p.spider ? 4.5 : 4;
+  for (const cr of PU.crowns) {
+    const s = cr.m.userData.spin;
+    s.rotation.y = T * 2 + cr.ph; s.position.y = Math.sin(T * 2.4 + cr.ph) * .25;
+    const d = Math.hypot(cr.x - p.x, cr.y - (p.y + 1), cr.z - p.z);
+    if (d < pickR && wreckT === 0) {
+      for (let k = 0; k < 18; k++) spawnSpark(cr.x, cr.y + .6, cr.z, 6);
+      if (AudioSys.ctx) AudioSys.powerUp(1);
+      placeCrown(cr, true);
+      stats.crowns = (stats.crowns || 0) + 1;
+      openChoice();
+      return;
+    }
+  }
+  // keep crowns reasonably close: move far-away ones near the player now and then
+  PU.relocT -= dt;
+  if (PU.relocT <= 0) {
+    PU.relocT = 2;
+    const near = PU.crowns.filter(c => Math.hypot(c.x - p.x, c.z - p.z) < 700).length;
+    if (near < 5) { let far = null, fd = 0; for (const c of PU.crowns) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > fd) { fd = d; far = c; } } if (far && fd > 900) placeCrown(far, true); }
+  }
+  updateGun(dt);
+  updatePuTracers(dt);
+}
+
+// ---------------------------------------------------------------- radar
+function drawCrownMap(g, cx, cy, R, k) {
+  const p = player, ch = Math.cos(p.h), sh = Math.sin(p.h);
+  const a = -ch * k, b = -sh * k, cc = sh * k, d = -ch * k;
+  let nearest = null, nd = 1e9;
+  const blink = Math.floor(performance.now() / 300) % 2;
+  for (const cr of PU.crowns) {
+    const dx = cr.x - p.x, dz = cr.z - p.z, sx = cx + a * dx + cc * dz, sy = cy + b * dx + d * dz;
+    const r = Math.hypot(sx - cx, sy - cy), dist = Math.hypot(dx, dz);
+    if (r < R - 8) drawCrownIcon(g, sx, sy, cr.under ? '#5ad8ff' : '#ffd84a', 1);
+    else if (dist < nd) { nd = dist; nearest = [sx, sy, r, cr.under]; }
+  }
+  if (nearest && blink) { // arrow on the rim towards the nearest crown off the radar
+    const [sx, sy, r, under] = nearest, ux = (sx - cx) / r, uy = (sy - cy) / r;
+    drawCrownIcon(g, cx + ux * (R - 10), cy + uy * (R - 10), under ? '#5ad8ff' : '#ffd84a', .8);
+  }
+}
+function drawCrownIcon(g, x, y, col, s) {
+  g.save(); g.translate(x, y); g.scale(s, s);
+  g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(-6, 4); g.lineTo(-6, -3); g.lineTo(-3, 0); g.lineTo(0, -5); g.lineTo(3, 0); g.lineTo(6, -3); g.lineTo(6, 4); g.closePath(); g.fill(); g.stroke();
+  g.restore();
+}
+
+// ---------------------------------------------------------------- sound
+AudioSys.powerUp = function (v = 1) {
+  const c = this.ctx; if (!c) return;
+  const t = c.currentTime;
+  [523, 659, 784, 1047].forEach((f, i) => {
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f * (v > 1.2 ? 1.5 : 1);
+    const g = this.gain(0); g.gain.setValueAtTime(0, t + i * .07); g.gain.linearRampToValueAtTime(.12, t + i * .07 + .01); g.gain.exponentialRampToValueAtTime(.001, t + i * .07 + .22);
+    o.connect(g).connect(this.master); o.start(t + i * .07); o.stop(t + i * .07 + .25);
+  });
+};

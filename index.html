@@ -92,6 +92,20 @@ button{font-family:inherit;cursor:pointer}
 
 /* ---------- pause / over ---------- */
 #sPause,#sOver{background:rgba(8,0,16,.72)}
+#puPick{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:rgba(10,4,0,.55);padding:16px}
+#puPick.hidden{display:none}
+.puTitle{color:#ffd84a;font-size:18px;text-shadow:3px 3px 0 #000,0 0 18px rgba(255,200,40,.7);text-align:center}
+#puCards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+.puCard{width:230px;max-width:80vw;font-family:inherit;color:#fff;background:linear-gradient(#3a2208,#140a02);border:3px solid #8a6a20;padding:16px 14px;display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;text-align:center;box-shadow:0 0 0 3px #000}
+.puCard.on,.puCard:hover{border-color:#ffd84a;box-shadow:0 0 0 3px #000,0 0 24px rgba(255,216,74,.6);transform:translateY(-4px)}
+.puName{font-size:13px;color:#ffd84a;text-shadow:2px 2px 0 #000}
+.puLvl{font-size:9px;color:#39ff88}
+.puDesc{font-size:8px;line-height:1.7;color:#e8dcc0}
+.puKey{font-size:8px;color:#aaa}
+.puIcon{width:96px;height:64px;position:relative}
+.pu-gun i{position:absolute;left:10px;top:24px;width:42px;height:22px;background:#2a2c30;border:2px solid #000}
+.pu-gun b{position:absolute;left:50px;top:28px;width:40px;height:6px;background:#18191b;border:2px solid #000;box-shadow:0 10px 0 -2px #18191b}
+.pu-gun:after{content:'';position:absolute;left:22px;top:46px;width:16px;height:14px;background:#55595f;border:2px solid #000}
 .big{font-size:36px;letter-spacing:.08em;text-shadow:4px 4px 0 #000,0 0 22px currentColor}
 .vlist{display:flex;flex-direction:column;gap:14px;margin-top:36px;align-items:center}
 #overStats{font-size:10px;line-height:2.2;margin-top:24px;text-align:center;color:#ddd}
@@ -277,6 +291,10 @@ body.spider #tUp{display:flex;bottom:158px}
 <div id="rotate"><div class="ph">📱</div>VRID MOBILEN<br>TILL LIGGANDE LÄGE</div>
 
 <!-- PAUSE -->
+<div id="puPick" class="hidden">
+  <div class="puTitle">VÄLJ UPPGRADERING</div>
+  <div id="puCards"></div>
+</div>
 <div id="sPause" class="screen">
   <div class="big" style="color:var(--cyan)">PAUS</div>
   <div class="vlist">
@@ -305,5 +323,6 @@ body.spider #tUp{display:flex;bottom:158px}
 <script src="fauna.js"></script>
 <script src="air.js"></script>
 <script src="spider.js"></script>
+<script src="powerups.js"></script>
 </body>
 </html>

@@ -218,7 +218,6 @@ function spWebShot() {
     addStrand(S.pos, _sv.set(best.x, groundH(best.x, best.z) + 1.4, best.z));
     for (let i = 0; i < 3; i++) addStrand(_sv2.set(best.x + rand(-2, 2), groundH(best.x, best.z) + rand(.3, 1.8), best.z + rand(-2, 2)), _sv3.set(best.x + rand(-2, 2), groundH(best.x, best.z) + rand(.3, 1.8), best.z + rand(-2, 2)));
     showMsg(best.police ? 'POLISBILEN FAST I NÄTET!' : 'FAST I NÄTET!', 1.6, '#ffffff');
-    if (best.police) addFelony(.1);
   } else {
     // splat web on whatever is ahead
     for (let t = 3; t < 45; t += 1) {

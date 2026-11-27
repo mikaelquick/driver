@@ -188,7 +188,7 @@ function killPed(p, vx, vz, speed, crush) {
   screenSplat(clamp(speed / 22, .35, 1) + (crush ? .3 : 0));
   AudioSys.splat(clamp(speed / 20, .3, 1)); AudioSys.scream();
   shake = Math.min(1.2, shake + .25);
-  addFelony(.22); stats.peds = (stats.peds || 0) + 1;
+  addFelony(.22); policeAlert(); stats.peds = (stats.peds || 0) + 1;
 }
 function killDog(d, vx, vz, speed) {
   d.alive = false; d.flatT = 0;
