@@ -1058,7 +1058,7 @@ function policeAlert() {
 function hurtPlayer(imp, mult) {
   const p = player;
   if (p.form && p.form.kind === 'tank') mult *= .25;
-  p.damage = Math.min(1, p.damage + imp * .011 * mult / p.car.durability);
+  p.damage = Math.min(1, p.damage + shieldTake(imp * .011 * mult / p.car.durability));
   shake = Math.min(1.2, shake + imp * .05);
   p.susV += imp * .08;
   AudioSys.crash(imp);

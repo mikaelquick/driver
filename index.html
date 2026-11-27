@@ -84,6 +84,10 @@ button{font-family:inherit;cursor:pointer}
 .bt div{height:100%;width:0}
 #dmg{background:linear-gradient(90deg,#ffd23f,#ff3b1f)}
 #fel{background:linear-gradient(90deg,#3b6bff,#ff2a2a)}
+#shieldBar{background:linear-gradient(90deg,#1a6aff,#7ae0ff)}
+.shieldRow{display:none}body.hasShield .shieldRow{display:flex}
+.pu-shield i{position:absolute;left:22px;top:6px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle,rgba(90,200,255,.08) 55%,rgba(90,200,255,.7));border:2px solid #000}
+.pu-shield b{position:absolute;left:36px;top:36px;width:24px;height:12px;background:#d04a4a;border:2px solid #000}
 #speedo{position:absolute;right:14px;bottom:14px;width:240px;height:240px}
 #minimap{position:absolute;left:14px;bottom:14px;width:200px;height:200px}
 #msg{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:26px;color:#fff;text-shadow:3px 3px 0 #000,0 0 18px currentColor;letter-spacing:.06em}
@@ -274,6 +278,7 @@ body.spider #tUp{display:flex;bottom:158px}
   <div id="bars">
     <div class="bar"><span>SKADA</span><div class="bt"><div id="dmg"></div></div></div>
     <div class="bar"><span>EFTERLYST</span><div class="bt"><div id="fel"></div></div></div>
+    <div class="bar shieldRow"><span>SKÖLD</span><div class="bt"><div id="shieldBar"></div></div></div>
   </div>
   <div id="wantedTag" class="hidden">★ POLISJAKT ★</div>
   <div id="depth" class="hidden"></div>

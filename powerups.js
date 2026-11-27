@@ -10,6 +10,8 @@ const CROWN_N = 12;
 const POWERS = [
   { id: 'gun', name: 'KULSPRUTA', icon: 'gun', max: 5,
     desc: l => l === 0 ? 'Monteras på taket. Skjuter automatiskt på poliser som jagar dig – men bara när den ser dem.' : `Snabbare eld, längre räckvidd och mer skada. (NIVÅ ${l + 1})` },
+  { id: 'shield', name: 'SKÖLD', icon: 'shield', max: 3,
+    desc: l => l === 0 ? 'En genomskinlig blå sköld runt fordonet som tar emot skada och laddas upp igen när du inte blir träffad.' : `Starkare sköld som laddas snabbare. (NIVÅ ${l + 1})` },
   { id: 'tank', form: true, name: 'TANK', icon: 'tank', max: 1,
     desc: () => 'Tryck F så formar sig ditt fordon om till en stor stridsvagn – i samma färger. Kör över bilar och skjut med SPACE. F igen för att förvandlas tillbaka.' },
   { id: 'ufo', form: true, name: 'RYMDSKEPP', icon: 'ufo', max: 1,
@@ -72,7 +74,7 @@ function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; $('puPick').classList.add('hidden');
   PU.gun = null; PU.wrecks.length = 0;
-  document.body.classList.remove('hasUfo'); PU.form = null; resetForms();
+  document.body.classList.remove('hasUfo'); PU.form = null; resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
   for (const c of traffic) c.hp = 100;
@@ -99,6 +101,7 @@ function choosePower(i) {
   const pw = PU.opts[i]; if (!pw) return;
   const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
   PU.choosing = false; $('puPick').classList.add('hidden');
+  if (pw.id === 'shield') { SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(l === 1 ? 'SKÖLD AKTIVERAD!' : `SKÖLD NIVÅ ${l}!`, 2.2, '#5ac8ff'); }
   if (pw.form) { PU.form = pw.id; document.body.classList.add('hasUfo'); $('tUfo').textContent = pw.id === 'tank' ? 'TANK' : 'UFO'; showMsg((IS_MOBILE ? 'TRYCK ' + $('tUfo').textContent : 'TRYCK F') + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
   if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
@@ -282,6 +285,7 @@ function updatePowerups(dt) {
   }
   updateGun(dt);
   updatePuTracers(dt);
+  updateShield(dt);
 }
 
 // ---------------------------------------------------------------- radar
@@ -317,4 +321,75 @@ AudioSys.powerUp = function (v = 1) {
     const g = this.gain(0); g.gain.setValueAtTime(0, t + i * .07); g.gain.linearRampToValueAtTime(.12, t + i * .07 + .01); g.gain.exponentialRampToValueAtTime(.001, t + i * .07 + .22);
     o.connect(g).connect(this.master); o.start(t + i * .07); o.stop(t + i * .07 + .25);
   });
+};
+
+// ---------------------------------------------------------------- shield
+// a very transparent blue bubble (fresnel: clear in the middle, visible rim)
+// that soaks up damage and recharges after a short pause
+const SHIELD = { mesh: null, charge: 0, hitT: 9, flash: 0, r: 3, down: false };
+function buildShield() {
+  if (SHIELD.mesh) return;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uCol: { value: new THREE.Color('#5ac8ff') }, uA: { value: .5 }, uFlash: { value: 0 }, uT: { value: 0 } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); vP = position; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform vec3 uCol; uniform float uA; uniform float uFlash; uniform float uT; varying vec3 vN; varying vec3 vV; varying vec3 vP;' +
+      'void main(){ float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float rim = pow(f, 2.6);' +
+      ' float hex = step(0.92, fract((vP.y + uT * 0.6) * 1.6)) * 0.25;' +
+      ' float a = (0.025 + rim * 0.38 + hex * rim) * uA + uFlash * (0.12 + rim * 0.5);' +
+      ' gl_FragColor = vec4(uCol + uFlash * 0.5, a); }',
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+  });
+  SHIELD.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 18), mat);
+  SHIELD.mesh.visible = false; SHIELD.mesh.renderOrder = 5; scene.add(SHIELD.mesh);
+}
+const shieldCap = () => .22 + .14 * (PU.lvl.shield || 0);
+function shieldTake(dmg) {
+  const l = PU.lvl.shield || 0;
+  if (!l || dmg <= 0) return dmg;
+  SHIELD.hitT = 0;
+  if (SHIELD.charge <= 0) return dmg;
+  const used = Math.min(SHIELD.charge, dmg);
+  SHIELD.charge -= used; SHIELD.flash = 1;
+  if (AudioSys.ctx) AudioSys.zap(Math.min(1, used * 20));
+  if (SHIELD.charge <= 0 && !SHIELD.down) { SHIELD.down = true; showMsg('SKÖLDEN ÄR NERE!', 1.6, '#5ac8ff'); }
+  return dmg - used;
+}
+function updateShield(dt) {
+  const l = PU.lvl.shield || 0, m = SHIELD.mesh, p = player;
+  if (!m) return;
+  m.visible = l > 0;
+  if (!l) return;
+  SHIELD.hitT += dt;
+  if (SHIELD.hitT > 2.5) {
+    SHIELD.charge = Math.min(shieldCap(), SHIELD.charge + (.03 + .02 * l) * dt);
+    if (SHIELD.down && SHIELD.charge >= shieldCap() * .5) { SHIELD.down = false; showMsg('SKÖLDEN ÄR TILLBAKA', 1.4, '#5ac8ff'); }
+  }
+  // size & centre follow whatever shape we are right now
+  let r, cy;
+  if (p.form) { const S = p.form.U.S, e = clamp(p.form.t, 0, 1), base = Math.max(p.L, p.W) * .55 + .7; r = lerp(base, (p.form.kind === 'tank' ? Math.hypot(S.TW + .6, S.TL) : S.R) + .9, e); cy = p.y + lerp(1, 1.4, e); }
+  else if (p.spider) { r = 3.6; cy = SPD.pos.y; }
+  else if (p.air === 'plane') { r = 7.2; cy = p.y + 2.6; }
+  else if (p.air === 'heli') { r = 5.6; cy = p.y + 1.9; }
+  else { r = Math.max(p.L, p.W) * .55 + .7; cy = p.y + (p.obj.topY || 1.4) * .5; }
+  SHIELD.r += (r - SHIELD.r) * Math.min(1, dt * 6);
+  m.position.set(p.x, cy, p.z); m.scale.setScalar(SHIELD.r);
+  SHIELD.flash = Math.max(0, SHIELD.flash - dt * 3);
+  const f = SHIELD.charge / shieldCap(), U = m.material.uniforms;
+  U.uA.value = SHIELD.down ? (Math.random() < .5 ? .15 : 0) : .35 + f * .65;
+  U.uFlash.value = SHIELD.flash; U.uT.value = stats.time;
+  const sb = $('shieldBar'); if (sb) sb.style.width = (f * 100) + '%';
+}
+function resetShield() {
+  buildShield();
+  SHIELD.charge = 0; SHIELD.down = false; SHIELD.flash = 0; SHIELD.hitT = 9;
+  SHIELD.mesh.visible = false;
+  document.body.classList.remove('hasShield');
+}
+AudioSys.zap = function (v = .5) {
+  const c = this.ctx; if (!c) return;
+  const t = c.currentTime, o = c.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(1400, t); o.frequency.exponentialRampToValueAtTime(300, t + .18);
+  const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900; f.Q.value = 2;
+  const g = this.gain(.15 * clamp(v, .3, 1)); g.gain.setTargetAtTime(0, t + .03, .06);
+  o.connect(f).connect(g).connect(this.master); o.start(t); o.stop(t + .25);
 };

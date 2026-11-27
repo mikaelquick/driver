@@ -263,7 +263,7 @@ function updateTracers(dt) {
     if (f >= 1) {
       t.life = 0; A_trIM.setMatrixAt(i, L_ZERO);
       if (t.hit && Math.hypot(p.x - t.ex, p.z - t.ez) < 5 && wreckT === 0 && screen === 'play') {
-        p.damage = Math.min(1, p.damage + .0085 / p.car.durability); shake = Math.min(1.2, shake + .07);
+        p.damage = Math.min(1, p.damage + shieldTake(.0085 / p.car.durability)); shake = Math.min(1.2, shake + .07);
         for (let k = 0; k < 7; k++) spawnSpark(t.ex, t.ey, t.ez, 5);
         AudioSys.ping();
       } else if (t.ground) {
