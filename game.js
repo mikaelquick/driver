@@ -9,6 +9,7 @@ const CARS = [
   { id: 'muscle', name: 'STALLION GT', desc: 'Amerikansk muskelbil med racingränder och luftintag. Brutal dragkraft.', mass: 1.1, grip: 0.95, handling: 1.0, durability: 1.1 },
   { id: 'sport', name: 'VECTRA 88', desc: 'Låg kilformad sportbil med vinge. Knivskarp styrning men ömtålig.', mass: 0.9, grip: 1.15, handling: 1.18, durability: 0.8 },
   { id: 'heli', air: 'heli', name: 'SKY RANGER', desc: 'Helikopter. SPACE stiger, SHIFT sjunker, W/S framåt/bakåt och A/D svänger. Landa var du vill.', mass: 1, grip: 1, handling: 1, durability: 1.0, top: 200, acc: .7, man: .95 },
+  { id: 'spider', spider: true, name: 'JÄTTESPINDEL', desc: 'En gigantisk spindel. Klättrar på väggar och tak, svingar sig i nät med SHIFT och skjuter nät på bilar med G.', mass: .5, grip: 1, handling: 1, durability: 1.6, top: 200, acc: .85, man: 1 },
   { id: 'seaplane', air: 'plane', name: 'PELICAN SJÖFLYG', desc: 'Sjöflygplan som startar från vattnet. Gasa över 100 km/h och håll SPACE för att lyfta.', mass: 1, grip: 1, handling: 1, durability: 0.9, top: 300, acc: .55, man: .62 },
 ];
 const TIRES = [
@@ -43,7 +44,7 @@ const spick = a => a[Math.floor(srand() * a.length)];
 const $ = id => document.getElementById(id);
 const IS_MOBILE = /[?&]mobile=1/.test(location.search) || (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
 if (IS_MOBILE) document.body.classList.add('mobile');
-const touch = { steer: 0, gas: false, brake: false, up: false, down: false };
+const touch = { steer: 0, gas: false, brake: false, up: false, down: false, web: false, shoot: false };
 if (IS_MOBILE) $('ctrlBox').innerHTML = '<div><b>VÄNSTER SPAK</b> STYR</div><div><b>GAS</b> GASA</div><div><b>BROMS/BACK</b> BROMSA & BACKA</div><div><b>CAM</b> BYT KAMERA</div><div><b>II</b> PAUS</div><div style="color:#30e8ff">SPELA I LIGGANDE LÄGE</div>';
 
 // ---------------------------------------------------------------- renderer (PS1 look)
@@ -862,8 +863,10 @@ function playerSpec() {
 
 function startGame() {
   AudioSys.init();
+  spiderReset();
   if (player) scene.remove(player.obj.root);
   const car = CARS[sel.car], air = car.air || null, tire = air ? AIR_TIRE : TIRES[sel.tire], eng = air ? AIR_ENG : ENGINES[sel.eng];
+  if (car.spider) return startSpider(car);
   const obj = air ? buildAircraft(air, sel.colors[sel.col]) : buildCar(car.id, tire, sel.colors[sel.col]);
   if (!air) obj.topY = obj.body.position.y + bodyParts(car.id, '#fff').roof + .1;
   scene.add(obj.root);
@@ -871,7 +874,32 @@ function startGame() {
   player.baseSpec = { ...player.spec }; player.y = 0; player.wmode = 'land'; player.dive = false; player.wheelTilt = 0; player.tP = 0; player.tR = 0;
   obj.root.rotation.order = 'YXZ';
   if (air) airStart(player);
+  startWorld();
+  if (engineSnd) engineSnd.stop();
+  engineSnd = null;
+  if (AudioSys.ctx) engineSnd = air === 'heli' ? AudioSys.makeRotor(1.1) : AudioSys.makeEngine(eng.cyl, air ? 1.1 : 1);
+  showHelp(air === 'heli' ? 'W/S FRAMÅT & BAKÅT · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK<br>C KAMERA · M LJUD · ESC PAUS' : air ? 'W/S GAS UPP/NER · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK · LYFT ÖVER 100 KM/H<br>C KAMERA · M LJUD · ESC PAUS' : 'W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS');
+  setScreen('play');
+  showMsg(air === 'heli' ? 'HÅLL SPACE FÖR ATT LYFTA!' : air ? 'GASA MED W – LYFT MED SPACE!' : 'KÖR!', 2, '#ffe14a');
+}
+function startSpider(car) {
+  const obj = buildSpider(sel.colors[sel.col]);
+  scene.add(obj.root);
+  player = spiderPlayer(obj);
+  spiderStart(player);
+  startWorld();
+  if (engineSnd) engineSnd.stop();
+  engineSnd = null;
+  showHelp('W/S GÅ · A/D SVÄNG · SPACE HOPPA<br>GÅ IN I EN VÄGG = KLÄTTRA<br>HÅLL SHIFT / MUSKNAPP = NÄTSVING · G = NÄT PÅ BIL<br>C KAMERA · M LJUD · ESC PAUS');
+  setScreen('play');
+  showMsg('KRYP!', 2, '#ff3b3b');
+}
+function showHelp(h) { $('help').innerHTML = h; $('help').style.opacity = 1; clearTimeout(showHelp.t); showHelp.t = setTimeout(() => { $('help').style.opacity = 0; }, 7000); }
+function startWorld() {
+  const air = player.air;
   document.body.classList.toggle('flying', !!air);
+  document.body.classList.toggle('spider', !!player.spider);
+  $('tUp').textContent = player.spider ? 'HOPP' : 'UPP';
   if (!traffic.length) {
     const types = ['cruiser', 'muscle', 'sport', 'van', 'taxi', 'cruiser', 'van'];
     for (let i = 0; i < 55; i++) makeAI(pick(types), false);
@@ -885,19 +913,13 @@ function startGame() {
   skidCount = 0; skidGeo.setDrawRange(0, 0);
   camYaw = player.h;
   camera.position.set(player.x, 4, player.z - 9);
-  if (engineSnd) engineSnd.stop();
-  if (AudioSys.ctx) engineSnd = air === 'heli' ? AudioSys.makeRotor(1.1) : AudioSys.makeEngine(eng.cyl, air ? 1.1 : 1);
-  $('help').innerHTML = air === 'heli' ? 'W/S FRAMÅT & BAKÅT · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK<br>C KAMERA · M LJUD · ESC PAUS' : air ? 'W/S GAS UPP/NER · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK · LYFT ÖVER 100 KM/H<br>C KAMERA · M LJUD · ESC PAUS' : 'W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS';
-  $('help').style.opacity = 1; setTimeout(() => { $('help').style.opacity = 0; }, 7000);
-  setScreen('play');
-  showMsg(air === 'heli' ? 'HÅLL SPACE FÖR ATT LYFTA!' : air ? 'GASA MED W – LYFT MED SPACE!' : 'KÖR!', 2, '#ffe14a');
 }
 
 function showMsg(t, d = 2.5, col = '#fff') { const m = $('msg'); m.textContent = t; m.style.color = col; msgT = d; }
 
 function gameOver(reason) {
   setScreen('over');
-  $('overTitle').textContent = reason === 'busted' ? 'TAGEN AV POLISEN!' : player.air ? 'DU KRASCHADE!' : 'BILEN ÄR KVADDAD!';
+  $('overTitle').textContent = reason === 'busted' ? 'TAGEN AV POLISEN!' : player.spider ? 'SPINDELN ÄR KROSSAD!' : player.air ? 'DU KRASCHADE!' : 'BILEN ÄR KVADDAD!';
   $('overTitle').style.color = reason === 'busted' ? '#3b8bff' : '#ff3b3b';
   const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
   $('overStats').innerHTML = `TID <b>${mm}:${ss}</b><br>DISTANS <b>${(stats.dist / 1000).toFixed(2)} KM</b><br>TOPPFART <b>${Math.round(stats.top)} KM/H</b><br>KROCKAR <b>${stats.hits}</b><br>PÅKÖRDA <b>${stats.peds || 0}</b>`;
@@ -915,13 +937,15 @@ function update(dt) {
     thr: !!(keys.KeyW || keys.ArrowUp), brk: !!(keys.KeyS || keys.ArrowDown), hb: !!keys.Space,
     steer: (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0),
     up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.down),
+    web: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyF || keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
   };
   if (touch.gas) inp.thr = true;
   if (touch.brake) inp.brk = true;
   if (inp.steer === 0 && touch.steer !== 0) inp.steer = touch.steer;
   if (wreckT > 0) { inp.thr = inp.brk = false; inp.steer = 0; inp.hb = true; inp.up = false; inp.dn = p.air === 'heli'; }
   const ox = p.x, oz = p.z, sp0 = Math.abs(p.vf);
-  if (p.air) updateAircraft(p, inp, dt);
+  if (p.spider) updateSpider(p, inp, dt);
+  else if (p.air) updateAircraft(p, inp, dt);
   else {
   seaPlayerPre(p);
   const surf = surfaceAt(p.x, p.z);
@@ -968,7 +992,7 @@ function update(dt) {
 
   // ---- red light check
   const [ni, nj] = nearestNode(p.x, p.z), [nx, nz] = nodePos(ni, nj);
-  const inInter = !p.air && Math.abs(p.x - nx) < HALF && Math.abs(p.z - nz) < HALF;
+  const inInter = !p.air && !p.spider && Math.abs(p.x - nx) < HALF && Math.abs(p.z - nz) < HALF;
   if (inInter && !prevInter && sp > 8 && isLit(ni, nj)) {
     const axis = Math.abs(Math.sin(p.h)) > Math.abs(Math.cos(p.h)) ? 0 : 1;
     if (lightState(axis) === 'r' && traffic.some(c => c.police && c.mode === 'path' && Math.hypot(c.x - p.x, c.z - p.z) < 75)) { addFelony(.15); showMsg('KÖRDE MOT RÖTT!', 1.6, '#ff4040'); }
@@ -991,7 +1015,7 @@ function update(dt) {
   const wasWanted = wanted; wanted = chasers > 0 || PH.st === 'chase';
   wantedT = wanted ? wantedT + dt : 0;
   updatePoliceHeli(dt, wantedT);
-  if (wanted && !wasWanted) { showMsg('POLISEN JAGAR DIG!', 2.5, '#ff4040'); reinfT = 10; }
+  if (wanted && !wasWanted) reinfT = 10;
   if (!wanted && wasWanted) { showMsg('DU KOM UNDAN!', 2.5, '#39ff88'); felony *= .6; }
   if (wanted) {
     reinfT -= dt;
@@ -1006,11 +1030,11 @@ function update(dt) {
   // ---- damage / wreck
   if (p.damage >= 1 && wreckT === 0) { wreckT = .01; showMsg('KVADDAD!', 3, '#ff3b3b'); }
   if (wreckT > 0) { wreckT += dt; if (wreckT > 2.5) { gameOver('wrecked'); return; } }
-  if (p.damage > .45 && Math.random() < dt * (p.damage * 14)) { const fx = Math.sin(p.h), fz = Math.cos(p.h); emitSmoke(p.x + fx * p.L * .35, p.y + p.obj.axleY + 1, p.z + fz * p.L * .35, p.damage > .8); }
+  if (!p.spider && p.damage > .45 && Math.random() < dt * (p.damage * 14)) { const fx = Math.sin(p.h), fz = Math.cos(p.h); emitSmoke(p.x + fx * p.L * .35, p.y + p.obj.axleY + 1, p.z + fz * p.L * .35, p.damage > .8); }
   updateSmoke(dt);
 
   // ---- visuals
-  if (p.air) updateAircraftVisual(p, dt); else updatePlayerVisual(p, dt, inp);
+  if (p.spider) updateSpiderVisual(p, dt); else if (p.air) updateAircraftVisual(p, dt); else updatePlayerVisual(p, dt, inp);
   for (const c of traffic) updateAIVisual(c, dt);
   const flash = Math.floor(performance.now() / 120) % 2;
   M.lbR.color.set(flash ? 0xff1010 : 0x330000); M.lbB.color.set(flash ? 0x000822 : 0x2050ff);
@@ -1192,11 +1216,10 @@ function updateAIVisual(c, dt) {
 const _look = new THREE.Vector3(), _cp = new THREE.Vector3();
 function updateCamera(dt) {
   const p = player, ride = p.air ? 0 : p.obj.axleY - .36;
-  const back = p.vf < -2 && keys.KeyS;
-  const target = p.h + (back ? 0 : 0);
-  camYaw += angDiff(camYaw, target) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
+  if (!p.spider) camYaw += angDiff(camYaw, p.h) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-  if (camMode === 2 && p.air) {
+  if (p.spider) spiderCamera(dt, _look);
+  else if (camMode === 2 && p.air) {
     const up = p.air === 'heli' ? 1.9 : 3.2, fw = p.air === 'heli' ? 1.4 : 1.6;
     camera.position.set(p.x + Math.sin(p.h) * fw, p.y + up, p.z + Math.cos(p.h) * fw);
     _look.set(p.x + Math.sin(p.h) * 30, p.y + up - 30 * Math.sin(p.lean || 0), p.z + Math.cos(p.h) * 30);
@@ -1278,7 +1301,7 @@ function drawSpeedo() {
   // digital
   g.fillStyle = '#000'; g.fillRect(cx - 42, cy + 30, 84, 26);
   g.font = '16px "Press Start 2P",monospace'; g.fillStyle = '#39ff88'; g.fillText(String(Math.round(kmh)).padStart(3, '0'), cx - 8, cy + 44);
-  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.air ? (p.air === 'heli' ? 'H' : 'F') : p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW && !touch.gas ? 'N' : p.gear), cx + 30, cy + 44);
+  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.spider ? 'S' : p.air ? (p.air === 'heli' ? 'H' : 'F') : p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW && !touch.gas ? 'N' : p.gear), cx + 30, cy + 44);
   g.font = '7px "Press Start 2P",monospace'; g.fillStyle = '#aaa'; g.fillText('KM/H', cx, cy + 66); g.fillText('x1000 RPM', cx, cy - 30);
 }
 function drawMinimap() {
@@ -1311,8 +1334,8 @@ function drawHUD() {
   drawSpeedo(); drawMinimap();
   $('dmg').style.width = (player.damage * 100) + '%';
   $('fel').style.width = (felony * 100) + '%';
-  $('wantedTag').classList.toggle('hidden', !wanted);
-  if (player.air) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M` + (player.air === 'plane' ? ` · GAS ${Math.round(player.thr * 100)}%` : ''); }
+  if (player.spider) { const d = $('depth'), agl = Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z)))); d.classList.toggle('hidden', agl < 2); d.textContent = `HÖJD ${agl} M`; }
+  else if (player.air) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M` + (player.air === 'plane' ? ` · GAS ${Math.round(player.thr * 100)}%` : ''); }
 }
 
 // ---------------------------------------------------------------- showroom
@@ -1358,8 +1381,9 @@ function updatePreview() {
   if (show.car) show.table.remove(show.car.root);
   if (!sel.colors.length) rerollColors();
   const cv = CARS[sel.car];
-  show.car = cv.air ? buildAircraft(cv.air, sel.colors[sel.col]) : buildCar(cv.id, TIRES[sel.tire], sel.colors[sel.col]);
+  show.car = cv.spider ? buildSpider(sel.colors[sel.col]) : cv.air ? buildAircraft(cv.air, sel.colors[sel.col]) : buildCar(cv.id, TIRES[sel.tire], sel.colors[sel.col]);
   if (cv.air) show.car.root.scale.setScalar(cv.air === 'plane' ? .6 : .8);
+  if (cv.spider) show.car.root.scale.setScalar(.72);
   show.car.root.position.y = .25;
   show.table.add(show.car.root);
 }
@@ -1398,7 +1422,7 @@ function rerollColors() {
   sel.colors = [0, 1, 2].map(i => '#' + new THREE.Color().setHSL((h0 + i / 3 + rand(-.06, .06) + 1) % 1, rand(.6, .95), rand(.38, .58)).getHexString());
 }
 function statRows(car, tire, eng) {
-  if (car.air) { const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`; return row('TOPPFART', car.top / 300, car.top + ' KM/H') + row('ACCELERATION', car.acc, Math.round(car.acc * 100) + '%') + row('MANÖVRERING', car.man, Math.round(car.man * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%'); }
+  if (car.air || car.spider) { const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`; return row('TOPPFART', car.top / 300, car.top + ' KM/H') + row('ACCELERATION', car.acc, Math.round(car.acc * 100) + '%') + row('MANÖVRERING', car.man, Math.round(car.man * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%'); }
   const top = Math.round(eng.top * tire.top), acc = eng.accel * tire.accel / car.mass, grip = car.grip * tire.grip;
   const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`;
   return row('TOPPFART', top / 270, top + ' KM/H') + row('ACCELERATION', acc / 25, eng.hp + ' HK') + row('GREPP', grip / 1.15, Math.round(grip * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%');
@@ -1411,9 +1435,10 @@ function refreshSelect() {
 }
 function refreshGarage() {
   const c = CARS[sel.car];
-  document.querySelectorAll('.grow[data-row="0"],.grow[data-row="1"]').forEach(r => r.classList.toggle('hidden', !!c.air));
-  if (c.air) gRow = 2;
-  document.querySelector('#sGarage .hdr').textContent = c.air ? 'HANGAREN' : 'GARAGET';
+  const noParts = !!(c.air || c.spider);
+  document.querySelectorAll('.grow[data-row="0"],.grow[data-row="1"]').forEach(r => r.classList.toggle('hidden', noParts));
+  if (noParts) gRow = 2;
+  document.querySelector('#sGarage .hdr').textContent = c.spider ? 'SPINDELBOET' : c.air ? 'HANGAREN' : 'GARAGET';
   $('gCarName').textContent = c.name;
   $('optTire').innerHTML = TIRES.map((t, i) => `<button class="opt ${i === sel.tire ? 'on' : ''}" data-tire="${i}">${t.name}<small>${t.desc}</small></button>`).join('');
   $('optEng').innerHTML = ENGINES.map((e, i) => `<button class="opt ${i === sel.eng ? 'on' : ''}" data-eng="${i}">${e.name}<small>${e.desc} · ${e.top} KM/H</small></button>`).join('');
@@ -1474,8 +1499,8 @@ addEventListener('keydown', e => {
       if (e.code === 'Escape' || e.code === 'Backspace') doAct('back');
       break;
     case 'garage':
-      if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !CARS[sel.car].air) { gRow = (gRow + 2) % 3; refreshGarage(); }
-      if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !CARS[sel.car].air) { gRow = (gRow + 1) % 3; refreshGarage(); }
+      if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !CARS[sel.car].air && !CARS[sel.car].spider) { gRow = (gRow + 2) % 3; refreshGarage(); }
+      if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !CARS[sel.car].air && !CARS[sel.car].spider) { gRow = (gRow + 1) % 3; refreshGarage(); }
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') garageChange(-1);
       if (e.code === 'ArrowRight' || e.code === 'KeyD') garageChange(1);
       if (e.code === 'KeyR') { rerollColors(); refreshGarage(); }
@@ -1498,12 +1523,14 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+canvas.addEventListener('mousedown', e => { if (e.button === 0 && !IS_MOBILE) keys.Mouse0 = true; });
+addEventListener('mouseup', e => { if (e.button === 0) keys.Mouse0 = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (screen === 'play') setScreen('pause'); });
 
 // ---------------------------------------------------------------- touch controls
 function resetTouch() {
-  touch.steer = 0; touch.gas = false; touch.brake = false; touch.up = false; touch.down = false; stickId = null;
-  $('stickKnob').style.transform = ''; for (const id of ['tGas', 'tBrake', 'tUp', 'tDn']) $(id).classList.remove('down');
+  touch.steer = 0; touch.gas = false; touch.brake = false; touch.up = false; touch.down = false; touch.web = false; touch.shoot = false; stickId = null;
+  $('stickKnob').style.transform = ''; for (const id of ['tGas', 'tBrake', 'tUp', 'tDn', 'tWeb', 'tShoot']) $(id).classList.remove('down');
 }
 let stickId = null, stickCx = 0, stickCy = 0;
 const STICK_R = 50;
@@ -1530,7 +1557,7 @@ function stickMove(x, y) {
     const off = () => { touch[key] = false; el.classList.remove('down'); };
     el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
   };
-  btn($('tGas'), 'gas'); btn($('tBrake'), 'brake'); btn($('tUp'), 'up'); btn($('tDn'), 'down');
+  btn($('tGas'), 'gas'); btn($('tBrake'), 'brake'); btn($('tUp'), 'up'); btn($('tDn'), 'down'); btn($('tWeb'), 'web'); btn($('tShoot'), 'shoot');
   $('tDive').addEventListener('pointerdown', e => { e.preventDefault(); toggleDive(); });
   $('tPause').addEventListener('click', () => { if (screen === 'play') setScreen('pause'); });
   $('tCam').addEventListener('click', () => { camMode = (camMode + 1) % 3; });

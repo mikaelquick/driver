@@ -290,7 +290,7 @@ function onWaterMode(p, from, to) {
   if (to === 'water' && from === 'under') { splashBurst(p.x, p.z, 18); AudioSys.splash(.6); }
 }
 function toggleDive() {
-  const p = player; if (!p || screen !== 'play') return;
+  const p = player; if (!p || screen !== 'play' || p.spider) return;
   if (p.wmode === 'water') { p.dive = true; showMsg('DYKER!', 1.2, '#30e8ff'); }
   else if (p.wmode === 'under') { p.dive = false; showMsg('UPP TILL YTAN', 1.2, '#30e8ff'); }
   else showMsg('KÖR UT PÅ VATTNET FÖRST', 1.5, '#ffe14a');
@@ -456,7 +456,7 @@ function updateSea(dt) {
   // HUD
   const dv = $('depth'); dv.classList.toggle('hidden', p.wmode !== 'under');
   if (p.wmode === 'under') dv.textContent = `DJUP ${Math.max(0, Math.round(-p.y))} M`;
-  $('tDive').classList.toggle('show', !p.air && p.wmode !== 'land');
+  $('tDive').classList.toggle('show', !p.air && !p.spider && p.wmode !== 'land');
   $('tDive').textContent = p.wmode === 'under' ? 'UPP' : 'DYK';
   // audio
   if (AudioSys.ctx) {

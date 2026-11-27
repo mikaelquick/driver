@@ -217,6 +217,7 @@ function poopOnGround(x, y, z) {
 const F_hitList = [];
 function poopOnCar(x, z) {
   const p = player, o = p.obj;
+  if (p.spider) return false;
   F_hitList.length = 0; o.root.traverse(m => { if (m.isMesh && !m.isInstancedMesh && !m.userData.noHit) F_hitList.push(m); });
   o.root.updateMatrixWorld(true);
   F_o.set(x, p.y + 15, z); F_ray.set(F_o, F_d); F_ray.far = 30;
