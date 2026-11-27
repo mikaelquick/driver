@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ocean Heat '99</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--pink:#ff3fa4;--cyan:#30e8ff;--orange:#ffb03b;--yellow:#ffe14a;--panel:rgba(16,6,28,.84)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font-family:'Press Start 2P',monospace;user-select:none;-webkit-user-select:none}
+#game{position:fixed;inset:0;width:100vw;height:100vh;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#scan{position:fixed;inset:0;pointer-events:none;z-index:50;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px)}
+#vign{position:fixed;inset:0;pointer-events:none;z-index:49;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+button{font-family:inherit;cursor:pointer}
+.hidden{display:none!important}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10;padding:16px}
+.screen.on{display:flex}
+
+/* ---------- Title ---------- */
+#sMenu{background:linear-gradient(180deg,rgba(20,0,40,.55),rgba(60,0,60,.25) 50%,rgba(10,0,20,.75))}
+.title{display:flex;flex-direction:column;align-items:center;line-height:1;transform:skew(-8deg)}
+.title .t1,.title .t2{font-size:clamp(40px,9vw,110px);letter-spacing:.06em}
+.title .t1{background:linear-gradient(180deg,#fff 0%,#9ff3ff 40%,#1aa6d8 52%,#e0faff 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #0b2a55) drop-shadow(0 0 18px rgba(48,232,255,.6))}
+.title .t2{background:linear-gradient(180deg,#fff2a8 0%,#ffb03b 45%,#ff3fa4 55%,#ffd1ea 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 0 #5a0b3a) drop-shadow(0 0 18px rgba(255,63,164,.65));margin-top:10px}
+.sub{margin-top:22px;color:var(--yellow);font-size:14px;letter-spacing:.5em;text-shadow:0 0 10px #ff8a00}
+.mlist{margin-top:54px;display:flex;flex-direction:column;gap:18px;align-items:center}
+.mi{background:none;border:none;color:#bba;font-size:18px;padding:6px 14px;letter-spacing:.1em}
+.mi.sel,.mi:hover{color:#fff;text-shadow:0 0 8px var(--pink),0 0 2px #fff}
+.mi.sel::before{content:'▶ ';color:var(--pink)}
+.foot{position:absolute;bottom:28px;font-size:10px;color:#cbb;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.box{background:var(--panel);border:3px solid var(--cyan);box-shadow:0 0 0 3px #000,0 0 24px rgba(48,232,255,.4);padding:20px 26px;font-size:10px;line-height:2.1;margin-top:26px}
+.box b{color:var(--yellow);display:inline-block;min-width:150px}
+
+/* ---------- headers / shared ---------- */
+.hdr{position:absolute;top:24px;left:0;right:0;text-align:center;font-size:24px;color:#fff;text-shadow:3px 3px 0 var(--pink),0 0 16px rgba(255,63,164,.7);letter-spacing:.12em}
+.btns{position:absolute;bottom:24px;left:0;right:0;display:flex;justify-content:center;gap:20px;flex-wrap:wrap}
+.btn{background:#1a0d2a;color:#fff;border:3px solid #fff;box-shadow:0 0 0 3px #000,4px 4px 0 3px #000;padding:14px 22px;font-size:13px;letter-spacing:.08em}
+.btn:hover{background:#2d1745}
+.btn.hot{background:linear-gradient(180deg,#ff5fb5,#d01a78);border-color:#ffe0f0}
+.btn.hot:hover{filter:brightness(1.15)}
+.stats{display:grid;grid-template-columns:auto 1fr auto;gap:9px 12px;align-items:center;font-size:9px;margin-top:16px}
+.stats .sb{height:10px;background:#000;border:2px solid #555;min-width:120px}
+.stats .sb i{display:block;height:100%;background:linear-gradient(90deg,var(--cyan),var(--pink))}
+.stats .sv{color:var(--yellow);text-align:right;min-width:70px}
+
+/* ---------- car select ---------- */
+.selbar{position:absolute;bottom:96px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:20px;width:min(760px,calc(100vw - 32px))}
+.arrow{background:none;border:none;color:#fff;font-size:34px;text-shadow:0 0 10px var(--cyan);padding:10px}
+.arrow:hover{color:var(--cyan)}
+.carinfo{flex:1;background:var(--panel);border:3px solid var(--pink);box-shadow:0 0 0 3px #000;padding:16px 20px}
+#carName{font-size:18px;color:var(--yellow);text-shadow:2px 2px 0 #7a2a00}
+#carDesc{font-size:9px;color:#ddd;margin-top:12px;line-height:1.7}
+#carIdx{font-size:9px;color:var(--cyan);float:right}
+
+/* ---------- garage ---------- */
+#sGarage{align-items:flex-end;justify-content:center;padding-right:3vw}
+.gpanel{background:var(--panel);border:3px solid var(--cyan);box-shadow:0 0 0 3px #000,0 0 30px rgba(48,232,255,.25);padding:18px 20px;width:min(470px,calc(100vw - 32px));max-height:calc(100vh - 190px);overflow:auto;margin-top:10px}
+.grow{margin-bottom:16px;padding:8px;border:2px solid transparent}
+.grow.cur{border-color:rgba(255,63,164,.6)}
+.glabel{font-size:11px;color:var(--pink);margin-bottom:9px;display:flex;justify-content:space-between;align-items:center}
+.gopts{display:flex;gap:8px}
+.opt{flex:1;background:#140a22;border:2px solid #555;color:#ccc;padding:9px 5px;font-size:8px;line-height:1.6;text-align:center;min-height:52px}
+.opt small{display:block;color:#888;font-size:7px;margin-top:4px}
+.opt.on{border-color:var(--yellow);color:#fff;background:#2a1440;box-shadow:0 0 10px rgba(255,225,74,.35)}
+.opt.on small{color:var(--yellow)}
+.opt:hover{border-color:#aaa}
+.swatch{height:46px;padding:0;border:3px solid #333}
+.swatch.on{border-color:#fff;box-shadow:0 0 0 2px #000,0 0 14px rgba(255,255,255,.6)}
+#reroll{background:#2a1440;border:2px solid var(--pink);color:#fff;font-size:8px;padding:5px 8px}
+#reroll:hover{background:var(--pink)}
+.gname{font-size:13px;color:var(--yellow);margin-bottom:12px}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#bars{position:absolute;top:14px;left:14px;display:flex;flex-direction:column;gap:8px}
+.bar{display:flex;align-items:center;gap:10px;font-size:9px;text-shadow:2px 2px 0 #000}
+.bar span{width:96px}
+.bt{width:190px;height:14px;border:2px solid #fff;background:rgba(0,0,0,.6);box-shadow:2px 2px 0 #000}
+.bt div{height:100%;width:0}
+#dmg{background:linear-gradient(90deg,#ffd23f,#ff3b1f)}
+#fel{background:linear-gradient(90deg,#3b6bff,#ff2a2a)}
+#speedo{position:absolute;right:14px;bottom:14px;width:240px;height:240px}
+#minimap{position:absolute;left:14px;bottom:14px;width:200px;height:200px}
+#msg{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:26px;color:#fff;text-shadow:3px 3px 0 #000,0 0 18px currentColor;letter-spacing:.06em}
+#help{position:absolute;top:14px;right:14px;font-size:8px;color:#fff;text-shadow:2px 2px 0 #000;text-align:right;line-height:2;transition:opacity 1s}
+#wantedTag{position:absolute;top:84px;left:14px;font-size:10px;color:#ff4040;text-shadow:2px 2px 0 #000;animation:blink .6s steps(2) infinite}
+
+/* ---------- pause / over ---------- */
+#sPause,#sOver{background:rgba(8,0,16,.72)}
+.big{font-size:36px;letter-spacing:.08em;text-shadow:4px 4px 0 #000,0 0 22px currentColor}
+.vlist{display:flex;flex-direction:column;gap:14px;margin-top:36px;align-items:center}
+#overStats{font-size:10px;line-height:2.2;margin-top:24px;text-align:center;color:#ddd}
+#overStats b{color:var(--yellow)}
+#loading{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:100;color:var(--cyan)}
+@media (max-width:700px){#speedo{width:160px;height:160px}#minimap{width:130px;height:130px}.bt{width:110px}#help{display:none}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vign"></div>
+<div id="scan"></div>
+<div id="loading">BYGGER STADEN...</div>
+
+<!-- MAIN MENU -->
+<div id="sMenu" class="screen">
+  <div class="title"><span class="t1">OCEAN</span><span class="t2">HEAT</span></div>
+  <div class="sub">MIAMI · 1999</div>
+  <div class="mlist" id="mainList">
+    <button class="mi sel" data-act="start">STARTA SPEL</button>
+    <button class="mi" data-act="controls">KONTROLLER</button>
+  </div>
+  <div id="ctrlBox" class="box hidden">
+    <div><b>W / ↑</b> GASA</div>
+    <div><b>S / ↓</b> BROMSA / BACKA</div>
+    <div><b>A D / ← →</b> STYR</div>
+    <div><b>SPACE</b> HANDBROMS</div>
+    <div><b>C</b> BYT KAMERA</div>
+    <div><b>H</b> TUTA</div>
+    <div><b>M</b> LJUD AV/PÅ</div>
+    <div><b>P</b> PIXELLÄGE</div>
+    <div><b>ESC</b> PAUS</div>
+  </div>
+  <div class="foot">TRYCK ENTER</div>
+</div>
+
+<!-- CAR SELECT -->
+<div id="sSelect" class="screen">
+  <div class="hdr">VÄLJ BIL</div>
+  <div class="selbar">
+    <button class="arrow" id="prevCar">◀</button>
+    <div class="carinfo">
+      <span id="carIdx"></span>
+      <div id="carName"></div>
+      <div id="carDesc"></div>
+      <div id="carStats" class="stats"></div>
+    </div>
+    <button class="arrow" id="nextCar">▶</button>
+  </div>
+  <div class="btns">
+    <button class="btn" data-act="back">◀ TILLBAKA</button>
+    <button class="btn hot" data-act="toGarage">VÄLJ BIL ▶</button>
+  </div>
+</div>
+
+<!-- GARAGE -->
+<div id="sGarage" class="screen">
+  <div class="hdr">GARAGET</div>
+  <div class="gpanel">
+    <div class="gname" id="gCarName"></div>
+    <div class="grow" data-row="0"><div class="glabel">DÄCK</div><div class="gopts" id="optTire"></div></div>
+    <div class="grow" data-row="1"><div class="glabel">MOTOR</div><div class="gopts" id="optEng"></div></div>
+    <div class="grow" data-row="2"><div class="glabel"><span>FÄRG</span><button id="reroll">SLUMPA NYA (R)</button></div><div class="gopts" id="optCol"></div></div>
+    <div id="gStats" class="stats"></div>
+  </div>
+  <div class="btns">
+    <button class="btn" data-act="toSelect">◀ BYT BIL</button>
+    <button class="btn hot" data-act="play">STARTA ▶</button>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="bars">
+    <div class="bar"><span>SKADA</span><div class="bt"><div id="dmg"></div></div></div>
+    <div class="bar"><span>EFTERLYST</span><div class="bt"><div id="fel"></div></div></div>
+  </div>
+  <div id="wantedTag" class="hidden">★ POLISJAKT ★</div>
+  <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · M LJUD · ESC PAUS</div>
+  <div id="msg"></div>
+  <canvas id="minimap" width="200" height="200"></canvas>
+  <canvas id="speedo" width="240" height="240"></canvas>
+</div>
+
+<!-- PAUSE -->
+<div id="sPause" class="screen">
+  <div class="big" style="color:var(--cyan)">PAUS</div>
+  <div class="vlist">
+    <button class="btn hot" data-act="resume">FORTSÄTT</button>
+    <button class="btn" data-act="toGarageFromGame">TILL GARAGET</button>
+    <button class="btn" data-act="toMenu">HUVUDMENY</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div id="sOver" class="screen">
+  <div class="big" id="overTitle" style="color:#ff3b3b">TAGEN!</div>
+  <div id="overStats"></div>
+  <div class="vlist">
+    <button class="btn hot" data-act="play">KÖR IGEN</button>
+    <button class="btn" data-act="toGarageFromGame">TILL GARAGET</button>
+    <button class="btn" data-act="toMenu">HUVUDMENY</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
