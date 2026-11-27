@@ -10,7 +10,9 @@ const CROWN_N = 12;
 const POWERS = [
   { id: 'gun', name: 'KULSPRUTA', icon: 'gun', max: 5,
     desc: l => l === 0 ? 'Monteras på taket. Skjuter automatiskt på poliser som jagar dig – men bara när den ser dem.' : `Snabbare eld, längre räckvidd och mer skada. (NIVÅ ${l + 1})` },
-  { id: 'ufo', name: 'RYMDSKEPP', icon: 'ufo', max: 1,
+  { id: 'tank', form: true, name: 'TANK', icon: 'tank', max: 1,
+    desc: () => 'Tryck F så formar sig ditt fordon om till en stor stridsvagn – i samma färger. Kör över bilar och skjut med SPACE. F igen för att förvandlas tillbaka.' },
+  { id: 'ufo', form: true, name: 'RYMDSKEPP', icon: 'ufo', max: 1,
     desc: () => 'Tryck F så formar sig ditt fordon om till ett flygande tefat med glaskupol – i samma färger. F igen för att förvandlas tillbaka.' },
 ];
 
@@ -70,7 +72,7 @@ function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; $('puPick').classList.add('hidden');
   PU.gun = null; PU.wrecks.length = 0;
-  document.body.classList.remove('hasUfo'); if (PU.ufoSnd) PU.ufoSnd.setVol(0);
+  document.body.classList.remove('hasUfo'); PU.form = null; resetForms();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
   for (const c of traffic) c.hp = 100;
@@ -78,7 +80,7 @@ function resetPowerups() {
 
 // ---------------------------------------------------------------- picker
 function openChoice() {
-  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max);
+  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max && !(pw.form && PU.form)); // only one transformation per round
   if (!avail.length) { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
   const opts = avail.sort(() => Math.random() - .5).slice(0, 3);
   PU.opts = opts; PU.sel = 0; PU.choosing = true;
@@ -97,7 +99,7 @@ function choosePower(i) {
   const pw = PU.opts[i]; if (!pw) return;
   const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
   PU.choosing = false; $('puPick').classList.add('hidden');
-  if (pw.id === 'ufo') { document.body.classList.add('hasUfo'); showMsg(IS_MOBILE ? 'TRYCK UFO FÖR RYMDSKEPP!' : 'TRYCK F FÖR RYMDSKEPP!', 3, '#30e8ff'); }
+  if (pw.form) { PU.form = pw.id; document.body.classList.add('hasUfo'); $('tUfo').textContent = pw.id === 'tank' ? 'TANK' : 'UFO'; showMsg((IS_MOBILE ? 'TRYCK ' + $('tUfo').textContent : 'TRYCK F') + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
   if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
   last = performance.now();
