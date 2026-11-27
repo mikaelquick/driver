@@ -2,12 +2,16 @@
 /* =====================================================================
    SEA  —  seabed terrain, islands, boats, underwater life, diving
    ===================================================================== */
-const SX0 = WATER_X, SX1 = WATER_X + 700, SZ0 = -300, SZ1 = CITY + 300;
+const SX0 = WATER_X, SX1 = WATER_X + 700, SZ0 = -1000, SZ1 = 1900;
 const ISLANDS = [
   { x: WATER_X + 170, z: 170, r: 75, top: 2.6 },
   { x: WATER_X + 310, z: 640, r: 100, top: 3.2 },
   { x: WATER_X + 480, z: 290, r: 65, top: 2.2 },
   { x: WATER_X + 540, z: 960, r: 85, top: 2.8 },
+  { x: WATER_X + 260, z: -520, r: 95, top: 3.0 },
+  { x: WATER_X + 470, z: 1480, r: 115, top: 3.4 },
+  { x: WATER_X + 170, z: 1260, r: 60, top: 2.4 },
+  { x: WATER_X + 520, z: -170, r: 70, top: 2.6 },
 ];
 const MOUNTS = [
   { x: WATER_X + 250, z: 420, a: 18, s: 42 },
@@ -16,6 +20,10 @@ const MOUNTS = [
   { x: WATER_X + 580, z: 560, a: 19, s: 48 },
   { x: WATER_X + 360, z: 60, a: 15, s: 40 },
   { x: WATER_X + 110, z: 520, a: 9, s: 25 },
+  { x: WATER_X + 380, z: -760, a: 19, s: 50 },
+  { x: WATER_X + 230, z: 1700, a: 17, s: 45 },
+  { x: WATER_X + 560, z: 1180, a: 20, s: 52 },
+  { x: WATER_X + 140, z: -250, a: 12, s: 30 },
 ];
 function mountC(x, z) {
   let m = 0;
@@ -35,17 +43,18 @@ function seaH(x, z) {
   }
   return h;
 }
-function groundH(x, z) { return x > WATER_X ? seaH(x, z) : 0; }
+function groundH(x, z) { return x > WATER_X ? seaH(x, z) : landGround(x, z); }
 
 // ---------------------------------------------------------------- static build
 function buildSeaStatic(P, addPalm) {
   // ----- terrain
-  const g = new THREE.PlaneGeometry(SX1 - SX0, SZ1 - SZ0, 70, 150);
+  const g = new THREE.PlaneGeometry(SX1 - SX0, SZ1 - SZ0, 70, 290);
   g.rotateX(-Math.PI / 2); g.translate((SX0 + SX1) / 2, 0, (SZ0 + SZ1) / 2);
   const pos = g.attributes.position, cols = new Float32Array(pos.count * 3), c = new THREE.Color(), c2 = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i), h = seaH(x, z); pos.setY(i, h);
-    if (h > 1.4) c.set('#5f9a3f');
+    if (x < WATER_X + 3) { pos.setY(i, -.6); c.set('#d8c48e'); }
+    else if (h > 1.4) c.set('#5f9a3f');
     else if (h > -.3) c.set('#ecdca6');
     else {
       c.set('#d8c48e').lerp(c2.set('#7d8a6a'), clamp(-h / 26, 0, 1));
@@ -86,7 +95,7 @@ function buildSeaStatic(P, addPalm) {
       const an = new THREE.ConeGeometry(.35, .6, 6); an.translate(0, .3, 0); place(an, x + 1, h, z + .5, 0, '#ff8ad0');
     }
   }
-  for (let k = 0; k < 1800; k++) coral(rand(SX0 + 10, SX1 - 10), rand(SZ0 + 10, SZ1 - 10));
+  for (let k = 0; k < 3200; k++) coral(rand(SX0 + 10, SX1 - 10), rand(SZ0 + 10, SZ1 - 10));
   for (const m of [...MOUNTS, ...ISLANDS]) for (let k = 0; k < 110; k++) { const a = rand(0, 6.28), r = rand(5, (m.s || m.r) * 1.3); coral(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r); }
   // big boulders on the underwater mountains ("berg")
   for (const m of MOUNTS) for (let k = 0; k < 9; k++) {
@@ -102,7 +111,7 @@ function buildSeaStatic(P, addPalm) {
     const chest = new THREE.BoxGeometry(1.2, .8, .8); chest.translate(x + 6, h + .4, z + 3); CP.push({ g: chest, c: '#c8961e' }); }
   // merge(CP) uses per-part colour; wreck part was merged with own colours -> re-merge keeps first colour, so add separately
   const wreck = CP.find(p => p.c === '#ffffff'); const rest = CP.filter(p => p !== wreck);
-  scene.add(new THREE.Mesh(merge(rest), M.vc));
+  mergeTiled(rest, M.vc);
   if (wreck) scene.add(new THREE.Mesh(wreck.g, M.vc));
 
   // ----- islands: palms, hut, lighthouse
@@ -125,12 +134,20 @@ function buildSeaStatic(P, addPalm) {
 }
 
 // ---------------------------------------------------------------- dynamic objects
-const boats = [], schools = [], sharks = [], octos = [];
+const boats = [], schools = [], sharks = [], octos = [], dolphins = [];
 let fishIM, bubIM, foamIM, rays = [];
 const bubs = [], foams = [];
 let S_under = false, S_hint = false, S_boatSnd = null, S_wave = null, S_biteCD = 0;
 const S_m = new THREE.Matrix4(), S_q = new THREE.Quaternion(), S_e = new THREE.Euler(0, 0, 0, 'YXZ'), S_v = new THREE.Vector3(), S_s = new THREE.Vector3(), S_Z = new THREE.Matrix4().makeScale(0, 0, 0);
 function S_compose(im, i, x, y, z, rx, ry, rz, s, sy = s) { S_e.set(rx, ry, rz, 'YXZ'); S_q.setFromEuler(S_e); S_v.set(x, y, z); S_s.set(s, sy, s); S_m.compose(S_v, S_q, S_s); im.setMatrixAt(i, S_m); }
+function seaNear(cx, cz, d0, d1, minDepth, maxDepth) {
+  for (let t = 0; t < 24; t++) {
+    const a = rand(0, 6.28), d = rand(d0, d1), x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+    if (x < SX0 + 20 || x > SX1 - 20 || z < SZ0 + 30 || z > SZ1 - 30) continue;
+    const h = seaH(x, z); if (h < -minDepth && h > -maxDepth) return [x, z, h];
+  }
+  return null;
+}
 function seaPoint(minDepth, maxDepth, tries = 200) {
   for (let t = 0; t < tries; t++) { const x = rand(SX0 + 30, SX1 - 30), z = rand(SZ0 + 60, SZ1 - 60), h = seaH(x, z); if (h < -minDepth && h > -maxDepth) return [x, z, h]; }
   return [SX0 + 300, 400, seaH(SX0 + 300, 400)];
@@ -160,9 +177,9 @@ function boatModel(kind) {
 }
 function routeBoat(b) {
   for (let t = 0; t < 120; t++) {
-    const cx = rand(WATER_X + 70, WATER_X + 620), cz = rand(-200, CITY + 200), rx = rand(35, 110), rz = rand(35, 110);
+    const cx = rand(WATER_X + 70, WATER_X + 620), cz = rand(SZ0 + 120, SZ1 - 120), rx = rand(35, 110), rz = rand(35, 110);
     let ok = true;
-    for (let i = 0; i < 24 && ok; i++) { const a = i / 24 * Math.PI * 2, x = cx + Math.cos(a) * rx, z = cz + Math.sin(a) * rz; if (x < WATER_X + 25 || x > WATER_X + 665 || z < -235 || z > CITY + 235 || seaH(x, z) > -2.5) ok = false; }
+    for (let i = 0; i < 24 && ok; i++) { const a = i / 24 * Math.PI * 2, x = cx + Math.cos(a) * rx, z = cz + Math.sin(a) * rz; if (x < WATER_X + 25 || x > WATER_X + 665 || z < SZ0 + 50 || z > SZ1 - 50 || seaH(x, z) > -2.5 || Math.hypot(x - WATER_X - 28, z - CITY / 2 - 60) < 30) ok = false; }
     if (ok || t === 119) { Object.assign(b, { cx, cz, rx, rz }); break; }
   }
   const sp = b.kind === 'yacht' ? 6 : b.kind === 'jetski' ? 13 : 16, sg = Math.random() < .5 ? 1 : -1;
@@ -171,14 +188,14 @@ function routeBoat(b) {
 
 function buildSeaDynamic() {
   // boats
-  for (const k of ['speed', 'speed', 'speed', 'speed', 'yacht', 'yacht', 'jetski', 'jetski', 'jetski', 'speed']) {
+  for (const k of ['speed', 'speed', 'speed', 'speed', 'yacht', 'yacht', 'jetski', 'jetski', 'jetski', 'speed', 'yacht', 'speed', 'jetski', 'speed']) {
     const m = new THREE.Mesh(boatModel(k), M.vc); m.rotation.order = 'YXZ'; scene.add(m);
     const b = { m, kind: k, r: k === 'yacht' ? 4.5 : k === 'jetski' ? 1.3 : 2.8, len: k === 'yacht' ? 11 : k === 'jetski' ? 2.5 : 6, h: 0, x: 0, z: 0 };
     routeBoat(b); boats.push(b);
   }
   // fish schools
   const fp = []; boxPart(fp, .12, .3, .6, 0, 0, 0, '#ffffff'); boxPart(fp, .03, .32, .22, 0, 0, -.38, '#ffffff'); boxPart(fp, .14, .06, .06, 0, .05, .28, '#222');
-  const FS = 28, PER = 14;
+  const FS = 44, PER = 18;
   fishIM = new THREE.InstancedMesh(merge(fp), ps1(new THREE.MeshLambertMaterial({ color: 0xffffff })), FS * PER);
   fishIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); fishIM.frustumCulled = false; scene.add(fishIM);
   const fc = new THREE.Color();
@@ -192,7 +209,8 @@ function buildSeaDynamic() {
     if (!ok) { y = -5; }
     const col = pick(['#ffd020', '#30a0ff', '#ff7020', '#ff40a0', '#40ffd0', '#c0c0ff', '#ffffff']);
     const sc = { ax, az, y, R, a: rand(0, 6.28), w: rand(.12, .3) * (Math.random() < .5 ? 1 : -1), offs: [], start: s * PER };
-    for (let j = 0; j < PER; j++) { sc.offs.push([rand(-2.5, 2.5), rand(-1.2, 1.2), rand(-2.5, 2.5), rand(.8, 1.3)]); fishIM.setColorAt(s * PER + j, fc.set(col).offsetHSL(rand(-.03, .03), 0, rand(-.08, .08))); }
+    const big = Math.random() < .25 ? 1.7 : 1;
+    for (let j = 0; j < PER; j++) { sc.offs.push([rand(-3, 3), rand(-1.4, 1.4), rand(-3, 3), rand(1.2, 2) * big]); fishIM.setColorAt(s * PER + j, fc.set(col).offsetHSL(rand(-.03, .03), 0, rand(-.08, .08))); }
     schools.push(sc);
   }
   // sharks
@@ -203,13 +221,13 @@ function buildSeaDynamic() {
     boxPart(sp, 1.6, .06, .5, 0, -.2, .5, '#5f6f7a', 0); boxPart(sp, .7, .08, .05, 0, -.18, 1.7, '#3a1a1a');
     boxPart(sp, .52, .08, .08, 0, .12, 1.35, '#111'); }
   const sg = merge(sp);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 10; i++) {
     const m = new THREE.Mesh(sg, M.vc); m.rotation.order = 'YXZ'; m.scale.setScalar(rand(1, 1.5)); scene.add(m);
     const [ax, az, h] = seaPoint(10, 26);
     sharks.push({ m, ax, az, R: rand(15, 35), a: rand(0, 6.28), w: rand(.15, .25) * (Math.random() < .5 ? 1 : -1), y: rand(h + 3, -4), x: ax, z: az, h: 0, mode: 'patrol', backT: 0 });
   }
   // octopi
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 14; i++) {
     const grp = new THREE.Group(), col = pick(['#c04070', '#e05a30', '#9a40c0']);
     const hg = new THREE.SphereGeometry(.7, 8, 6); hg.scale(1, 1.25, 1); const head = new THREE.Mesh(merge([{ g: hg, c: col }, { g: (() => { const e = new THREE.BoxGeometry(.18, .18, .1); e.translate(.25, .1, .62); return e; })(), c: '#fff' }, { g: (() => { const e = new THREE.BoxGeometry(.18, .18, .1); e.translate(-.25, .1, .62); return e; })(), c: '#fff' }, { g: (() => { const e = new THREE.BoxGeometry(.08, .08, .05); e.translate(.25, .1, .68); return e; })(), c: '#000' }, { g: (() => { const e = new THREE.BoxGeometry(.08, .08, .05); e.translate(-.25, .1, .68); return e; })(), c: '#000' }]), M.vc);
     head.position.y = .6; grp.add(head);
@@ -224,6 +242,14 @@ function buildSeaDynamic() {
   foamIM = new THREE.InstancedMesh(new THREE.BoxGeometry(.5, .25, .5), new THREE.MeshBasicMaterial({ color: '#f4feff' }), 260);
   for (const [im, arr, n] of [[bubIM, bubs, 160], [foamIM, foams, 260]]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; for (let i = 0; i < n; i++) { im.setMatrixAt(i, S_Z); arr.push({ life: 0 }); } scene.add(im); }
   const rm = new THREE.MeshBasicMaterial({ color: '#bff6ff', transparent: true, opacity: .07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const dp = [];
+  { const b = new THREE.SphereGeometry(1, 10, 6); b.scale(.42, .45, 1.6); dp.push({ g: b, c: '#7a8a9a' });
+    const be = new THREE.SphereGeometry(1, 8, 5); be.scale(.34, .3, 1.3); be.translate(0, -.16, .1); dp.push({ g: be, c: '#e4ecf0' });
+    const nb = new THREE.BoxGeometry(.16, .14, .5); nb.translate(0, -.08, 1.75); dp.push({ g: nb, c: '#7a8a9a' });
+    boxPart(dp, .06, .55, .45, 0, .5, -.2, '#6a7a8a', -.6); boxPart(dp, 1.1, .05, .35, 0, -.05, -1.7, '#6a7a8a');
+    boxPart(dp, .9, .05, .28, 0, -.25, .45, '#6a7a8a'); boxPart(dp, .05, .08, .08, .3, .08, 1.05, '#111'); boxPart(dp, .05, .08, .08, -.3, .08, 1.05, '#111'); }
+  const dg = merge(dp);
+  for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(dg, M.vc); m.rotation.order = 'YXZ'; scene.add(m); dolphins.push({ m, a: i / 6 * 6.28, r: rand(18, 34), w: rand(.25, .4), y: -1.6, jt: rand(1, 6), jp: -1, x: 0, z: 0, h: 0 }); }
   for (let i = 0; i < 16; i++) { const r = new THREE.Mesh(new THREE.PlaneGeometry(rand(2, 5), 46), rm); r.visible = false; r.userData = { ox: rand(-45, 45), oz: rand(-45, 45), ph: rand(0, 6) }; scene.add(r); rays.push(r); }
 }
 
@@ -273,7 +299,7 @@ function applyPlayerTransform(p, dt) {
   const o = p.obj; o.root.position.set(p.x, p.y, p.z);
   let tp = 0, tr = 0;
   if (p.wmode === 'water') { tp = Math.sin(stats.time * 1.9) * .04 - clamp(p.vf * .003, 0, .09); tr = Math.sin(stats.time * 1.4 + 1) * .05; }
-  else if (p.x > WATER_X - 2) {
+  else {
     const fx = Math.sin(p.h), fz = Math.cos(p.h), rx = -fz, rz = fx, a = o.zW, b = o.xW;
     const hf = groundH(p.x + fx * a, p.z + fz * a), hb = groundH(p.x - fx * a, p.z - fz * a), hl = groundH(p.x - rx * b, p.z - rz * b), hr = groundH(p.x + rx * b, p.z + rz * b);
     tp = -Math.atan2(hf - hb, 2 * a); tr = Math.atan2(hl - hr, 2 * b);
@@ -285,6 +311,7 @@ function resetSea() {
   setUnderwater(false); S_hint = false;
   for (const b of bubs) b.life = 0; for (const f of foams) f.life = 0;
   for (const b of boats) routeBoat(b);
+  for (const d of dolphins) { d.x = 0; d.jp = -1; }
 }
 
 // ---------------------------------------------------------------- environment
@@ -335,12 +362,26 @@ function updateSea(dt) {
   }
   // underwater life — only animate when the player is near the sea
   if (p.x > WATER_X - 150) {
+    const atSea = p.x > WATER_X + 10, under = p.wmode === 'under';
+    if (atSea) {
+      let moved = 0;
+      for (const sc of schools) {
+        if (moved > 2 || Math.hypot(sc.ax - p.x, sc.az - p.z) < 140) continue;
+        const r = seaNear(p.x, p.z, 22, 100, under ? 5 : 3, 30); if (!r) continue;
+        const [x, z, h] = r; sc.ax = x; sc.az = z; sc.R = rand(6, 16);
+        sc.y = under ? clamp(p.y + rand(-1, 4), h + 2, -1.5) : Math.max(h + 1.6, rand(-3.2, -1.1)); moved++;
+      }
+      for (const k of sharks) if (Math.hypot(k.x - p.x, k.z - p.z) > 170) { const r = seaNear(p.x, p.z, 50, 120, 6, 30); if (r) { k.ax = r[0]; k.az = r[1]; k.x = r[0]; k.z = r[1]; k.y = Math.max(r[2] + 3, -6); } }
+      if (under) for (const o of octos) if (Math.hypot(o.x - p.x, o.z - p.z) > 170) { const r = seaNear(p.x, p.z, 20, 90, 4, 26); if (r) { o.x = r[0]; o.z = r[1]; o.h = r[2]; o.grp.position.set(o.x, o.h + .9, o.z); } }
+    }
     for (let s = 0; s < schools.length; s++) {
       const sc = schools[s]; sc.a += sc.w * dt;
       const cx = sc.ax + Math.cos(sc.a) * sc.R, cz = sc.az + Math.sin(sc.a) * sc.R, sg = Math.sign(sc.w);
       const h = Math.atan2(-Math.sin(sc.a) * sg, Math.cos(sc.a) * sg), ch = Math.cos(h), sh = Math.sin(h);
       // scatter from the car
-      const dxp = cx - p.x, dzp = cz - p.z, near = p.wmode === 'under' && dxp * dxp + dzp * dzp < 100;
+      const dxp = cx - p.x, dzp = cz - p.z, near = dxp * dxp + dzp * dzp < (p.wmode === 'under' ? 100 : 40);
+      if (atSea) { if (sc.yo === undefined) sc.yo = rand(-1.5, 5); const ty = under ? p.y + 1 + sc.yo : -1.4 - Math.abs(sc.yo) * .4; sc.y += (ty - sc.y) * Math.min(1, dt * .35); }
+      const sfl = groundH(cx, cz) + 1.2; if (sc.y < sfl) sc.y = Math.min(-1, sfl); if (sc.y > -.8) sc.y = -.8;
       for (let j = 0; j < sc.offs.length; j++) {
         const o = sc.offs[j], sp = near ? 2.2 : 1;
         const ox = o[0] * sp + Math.sin(T * 1.3 + j) * .4, oz = o[2] * sp;
@@ -348,8 +389,15 @@ function updateSea(dt) {
       }
     }
     fishIM.instanceMatrix.needsUpdate = true;
-    for (const k of sharks) {
+    sharks.forEach((k, si) => {
       const dx = p.x - k.x, dz = p.z - k.z, d = Math.hypot(dx, dz);
+      if (p.wmode === 'water' && si < 3 && d < 140) { // fins circling the car on the surface
+        const a = T * .28 + si * 2.1, tx = p.x + Math.cos(a) * (16 + si * 5), tz = p.z + Math.sin(a) * (16 + si * 5);
+        const want = Math.atan2(tx - k.x, tz - k.z); k.h += angDiff(k.h, want) * Math.min(1, dt * 2);
+        k.x += Math.sin(k.h) * 7 * dt; k.z += Math.cos(k.h) * 7 * dt; k.y += (-.85 - k.y) * Math.min(1, dt);
+        if (groundH(k.x, k.z) > -2.2) { k.x -= Math.sin(k.h) * 7 * dt; k.z -= Math.cos(k.h) * 7 * dt; }
+        k.m.position.set(k.x, k.y, k.z); k.m.rotation.set(0, k.h + Math.sin(T * 5 + k.a) * .15, 0); return;
+      }
       if (p.wmode === 'under' && d < 55 && k.backT <= 0) {
         const want = Math.atan2(dx, dz); k.h += angDiff(k.h, want) * Math.min(1, dt * 2);
         k.x += Math.sin(k.h) * 8 * dt; k.z += Math.cos(k.h) * 8 * dt; k.y += clamp(p.y + 1 - k.y, -3 * dt, 3 * dt);
@@ -362,7 +410,22 @@ function updateSea(dt) {
       }
       k.y = Math.min(-2.5, Math.max(k.y, groundH(k.x, k.z) + 1.8));
       k.m.position.set(k.x, k.y, k.z); k.m.rotation.set(0, k.h + Math.sin(T * 5 + k.a) * .15, 0);
-    }
+    });
+    // dolphins play around you when you are out at sea
+    dolphins.forEach((d, di) => {
+      if (!atSea) { d.m.visible = false; return; }
+      d.m.visible = true; d.a += d.w * dt;
+      const cx = p.x + Math.cos(d.a) * d.r, cz = p.z + Math.sin(d.a) * d.r;
+      if (!d.x || Math.hypot(d.x - cx, d.z - cz) > 60) { d.x = cx; d.z = cz; }
+      const want = Math.atan2(cx - d.x, cz - d.z); d.h += angDiff(d.h, want) * Math.min(1, dt * 3);
+      const sp = 10 + Math.hypot(p.vx, p.vz) * .9; d.x += Math.sin(d.h) * sp * dt; d.z += Math.cos(d.h) * sp * dt;
+      const fl = groundH(d.x, d.z); let pitch = 0;
+      if (d.jp >= 0) {
+        d.jp += dt / 1.3; const u = d.jp; d.y = -1.4 + Math.sin(u * Math.PI) * 3.4; pitch = -Math.cos(u * Math.PI) * .9;
+        if (u >= 1) { d.jp = -1; d.jt = rand(2, 7); splashBurst(d.x, d.z, 12); if (Math.hypot(d.x - p.x, d.z - p.z) < 60) AudioSys.splash(.35); }
+      } else { d.jt -= dt; d.y += (Math.max(fl + 1.5, -2.2) - d.y) * Math.min(1, dt * 2); if (d.jt < 0 && fl < -4) { d.jp = 0; splashBurst(d.x, d.z, 8); } }
+      d.m.position.set(d.x, d.y, d.z); d.m.rotation.set(pitch, d.h, Math.sin(T * 2 + di) * .1);
+    });
     for (const o of octos) {
       o.grp.position.y = o.h + 1 + Math.abs(Math.sin(T * .7 + o.ph)) * 1.4;
       o.grp.rotation.y += dt * .2;
@@ -393,7 +456,7 @@ function updateSea(dt) {
   // HUD
   const dv = $('depth'); dv.classList.toggle('hidden', p.wmode !== 'under');
   if (p.wmode === 'under') dv.textContent = `DJUP ${Math.max(0, Math.round(-p.y))} M`;
-  $('tDive').classList.toggle('show', p.wmode !== 'land');
+  $('tDive').classList.toggle('show', !p.air && p.wmode !== 'land');
   $('tDive').textContent = p.wmode === 'under' ? 'UPP' : 'DYK';
   // audio
   if (AudioSys.ctx) {

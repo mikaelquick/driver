@@ -11,7 +11,8 @@ const BEACH_SPOTS = [];
 const peds = [], dogs = [];
 let pedCrossers = [];
 let PIM = null, DIM = null, leashGeo = null;
-const PED_MAX = 320, DOG_MAX = 24;
+const PED_MAX = 660, DOG_MAX = 40;
+let CITY_CELLS = null;
 const L_e = new THREE.Euler(0, 0, 0, 'YXZ'), L_pe = new THREE.Euler(), L_q = new THREE.Quaternion(), L_v = new THREE.Vector3(), L_s = new THREE.Vector3();
 const L_B = new THREE.Matrix4(), L_P = new THREE.Matrix4(), L_O = new THREE.Matrix4(), L_ZERO = new THREE.Matrix4().makeScale(0, 0, 0), L_c = new THREE.Color(), L_hand = new THREE.Vector3();
 let L_screamCD = 0;
@@ -71,13 +72,13 @@ function addPed(kind, extra = {}) {
   return p;
 }
 function createPeds() {
-  for (let i = 0; i < 64; i++) addPed(Math.random() < .14 ? 'elder' : 'walk');
-  for (let i = 0; i < 20; i++) { const L = addPed('walk'); const F = addPed(Math.random() < .3 ? 'kid' : 'walk', { kind: 'follow', home: 'follow' }); F.leader = L; L.speed = Math.min(L.speed, 1.25); }
-  for (let i = 0; i < 16; i++) { const o = addPed('dogw'); addDog(o); }
-  for (let i = 0; i < 14; i++) addPed('jog');
-  for (let i = 0; i < 18; i++) addPed('board');
-  for (let i = 0; i < 26; i++) addPed('beach');
-  for (let i = 0; i < 9; i++) addPed('bjog');
+  for (let i = 0; i < 150; i++) addPed(Math.random() < .14 ? 'elder' : 'walk');
+  for (let i = 0; i < 45; i++) { const L = addPed('walk'); const F = addPed(Math.random() < .3 ? 'kid' : 'walk', { kind: 'follow', home: 'follow' }); F.leader = L; L.speed = Math.min(L.speed, 1.25); }
+  for (let i = 0; i < 34; i++) { const o = addPed('dogw'); addDog(o); }
+  for (let i = 0; i < 30; i++) addPed('jog');
+  for (let i = 0; i < 32; i++) addPed('board');
+  for (let i = 0; i < 46; i++) addPed('beach');
+  for (let i = 0; i < 16; i++) addPed('bjog');
   for (const s of BEACH_SPOTS) addPed('lounge', { spot: s });
   for (const I of Object.values(PIM)) { I.instanceColor.needsUpdate = true; }
 }
@@ -96,18 +97,23 @@ function corners(bi, bj) {
 }
 const CROSS = { 0: [[-1, 0, 1], [0, -1, 3]], 1: [[1, 0, 0], [0, -1, 2]], 2: [[1, 0, 3], [0, 1, 1]], 3: [[-1, 0, 2], [0, 1, 0]] };
 const farFromPlayer = (x, z, d) => !player || Math.hypot(x - player.x, z - player.z) > d;
-function newBeachTarget(p) { p.tx = rand(CITY + HALF + 12, WATER_X - 5); p.tz = clamp(p.pz + rand(-60, 60), 0, CITY); }
+function newBeachTarget(p) { p.tx = rand(CITY + HALF + 12, WATER_X - 5); p.tz = clamp(p.pz + rand(-60, 60), -250, CITY + 250); }
 function placePed(p, far) {
   const minD = far ? 130 : 12;
   for (let t = 0; t < 40; t++) {
     switch (p.kind) {
       case 'walk': case 'jog': case 'dogw':
-        p.bi = randi(0, N - 1); p.bj = randi(0, N - 1); p.k = randi(0, 3); p.dir = Math.random() < .5 ? 1 : -1; p.t = rand(0, 60); p.cross = null;
+        { let cell;
+          if (!CITY_CELLS) CITY_CELLS = URBAN_CELLS.filter(b => cellZone(b.i, b.j) === 'city');
+          if (p.near && player) { const ci = Math.floor(player.x / CELL), cj = Math.floor(player.z / CELL), opts = URBAN_CELLS.filter(b => Math.max(Math.abs(b.i - ci), Math.abs(b.j - cj)) <= 4); cell = opts.length ? pick(opts) : pick(URBAN_CELLS); }
+          else cell = Math.random() < .6 ? pick(CITY_CELLS) : pick(URBAN_CELLS);
+          p.bi = cell.i; p.bj = cell.j; }
+        p.k = randi(0, 3); p.dir = Math.random() < .5 ? 1 : -1; p.t = rand(0, 60); p.cross = null;
         { const C = corners(p.bi, p.bj), a = C[p.k], b = C[(p.k + p.dir + 4) % 4]; const f = Math.min(1, p.t / Math.hypot(b[0] - a[0], b[1] - a[1])); p.px = lerp(a[0], b[0], f); p.pz = lerp(a[1], b[1], f); p.h = Math.atan2(b[0] - a[0], b[1] - a[1]); }
         break;
-      case 'board': p.px = CITY + HALF + 3 + rand(-.8, .8); p.pz = rand(0, CITY); p.dir = Math.random() < .5 ? 1 : -1; break;
-      case 'beach': p.px = rand(CITY + HALF + 12, WATER_X - 6); p.pz = rand(0, CITY); newBeachTarget(p); break;
-      case 'bjog': p.px = WATER_X - rand(3, 8); p.pz = rand(0, CITY); p.dir = Math.random() < .5 ? 1 : -1; break;
+      case 'board': p.px = CITY + HALF + 3 + rand(-.8, .8); p.pz = rand(-250, CITY + 250); p.dir = Math.random() < .5 ? 1 : -1; break;
+      case 'beach': p.px = rand(CITY + HALF + 12, WATER_X - 6); p.pz = rand(-250, CITY + 250); newBeachTarget(p); break;
+      case 'bjog': p.px = WATER_X - rand(3, 8); p.pz = rand(-250, CITY + 250); p.dir = Math.random() < .5 ? 1 : -1; break;
       case 'lounge': {
         const [x, z, h] = p.spot; p.face = Math.random() < .7 ? 1 : -1; p.h = h;
         const off = p.face > 0 ? .9 : -.9; p.px = x + Math.sin(h) * off; p.pz = z + Math.cos(h) * off;
@@ -131,7 +137,7 @@ function stepSidewalk(p, dist) {
   if (p.t >= len) {
     p.t -= len; p.px = b[0]; p.pz = b[1];
     if (Math.random() < .3) {
-      const opts = CROSS[kb].filter(([dx, dz]) => { const ni = p.bi + dx, nj = p.bj + dz; return ni >= 0 && ni < N && nj >= 0 && nj < N; });
+      const opts = CROSS[kb].filter(([dx, dz]) => urbanCell(p.bi + dx, p.bj + dz));
       if (opts.length) {
         const [dx, dz, nk] = pick(opts), ni = p.bi + dx, nj = p.bj + dz, tg = corners(ni, nj)[nk];
         p.cross = { ax: b[0], az: b[1], bx: tg[0], bz: tg[1], len: Math.hypot(tg[0] - b[0], tg[1] - b[1]), t: 0, bi: ni, bj: nj, k: nk };
@@ -156,9 +162,9 @@ function stepPed(p, dt) {
   switch (p.kind) {
     case 'walk': case 'jog': case 'dogw': stepSidewalk(p, sp * dt); break;
     case 'board':
-      p.pz += p.dir * sp * dt; if (p.pz > CITY + HALF - 2) p.dir = -1; if (p.pz < -HALF + 2) p.dir = 1; p.h = p.dir > 0 ? 0 : Math.PI; break;
+      p.pz += p.dir * sp * dt; if (p.pz > CITY + 300) p.dir = -1; if (p.pz < -300) p.dir = 1; p.h = p.dir > 0 ? 0 : Math.PI; break;
     case 'bjog':
-      p.pz += p.dir * sp * dt; if (p.pz > CITY - 5) p.dir = -1; if (p.pz < 5) p.dir = 1; p.h = p.dir > 0 ? 0 : Math.PI; break;
+      p.pz += p.dir * sp * dt; if (p.pz > CITY + 300) p.dir = -1; if (p.pz < -300) p.dir = 1; p.h = p.dir > 0 ? 0 : Math.PI; break;
     case 'beach': {
       const dx = p.tx - p.px, dz = p.tz - p.pz, d = Math.hypot(dx, dz);
       if (d < 1) { if (Math.random() < .01) newBeachTarget(p); p.running = false; return; }
@@ -234,7 +240,11 @@ function updatePeds(dt) {
   L_screamCD -= dt;
   pedCrossers = [];
   const cx = camera.position.x, cz = camera.position.z;
+  let moved = 0;
   for (const p of peds) {
+    if (p.alive && moved < 4 && (p.kind === 'walk' || p.kind === 'jog' || p.kind === 'dogw') && Math.abs(p.x - P.x) + Math.abs(p.z - P.z) > 520) {
+      p.near = true; placePed(p, true); p.near = false; moved++;
+    }
     if (p.alive) {
       if (p.kind !== 'lounge') stepPed(p, dt);
       // panic / dodge
@@ -278,6 +288,7 @@ function updatePeds(dt) {
   for (const d of dogs) {
     const o = d.owner;
     if (d.alive) {
+      if (o.alive && Math.abs(d.x - o.x) + Math.abs(d.z - o.z) > 12) { d.x = o.x; d.z = o.z; }
       if (o.alive) {
         const tx = o.x + Math.sin(o.h) * 1.4 - Math.cos(o.h) * .45, tz = o.z + Math.cos(o.h) * 1.4 + Math.sin(o.h) * .45;
         const dx = tx - d.x, dz = tz - d.z, dd = Math.hypot(dx, dz);
@@ -392,14 +403,16 @@ function updateBlood(dt) {
 // ---------------------------------------------------------------- blood on the screen
 const BFX = { cv: null, g: null, w: 320, h: 180, splats: [], dirty: false };
 function bfxResize() { BFX.w = 320; BFX.h = Math.max(120, Math.round(320 * innerHeight / innerWidth)); BFX.cv.width = BFX.w; BFX.cv.height = BFX.h; BFX.dirty = true; }
-function screenSplat(I) {
+function screenSplat(I, poop = false) {
   const n = Math.round(3 + I * 9);
   for (let i = 0; i < n; i++) {
-    const x = rand(8, BFX.w - 8), y = rand(4, BFX.h * .72), r = rand(5, 12) * (.7 + I * .8);
+    const x = rand(8, BFX.w - 8), y = rand(4, BFX.h * .72); let r = rand(5, 12) * (.7 + I * .8);
     const blobs = []; for (let k = 0, m = randi(5, 11); k < m; k++) blobs.push([rand(-r, r) * 1.1, rand(-r, r) * .9, rand(r * .22, r * .62)]);
     const dots = []; for (let k = 0, m = randi(4, 12); k < m; k++) { const a = rand(0, 6.28), dd = r * rand(1.3, 2.6); dots.push([Math.cos(a) * dd, Math.sin(a) * dd, rand(.8, 2.4)]); }
     const drips = []; for (let k = 0, m = randi(1, 4); k < m; k++) drips.push({ x: x + rand(-r * .7, r * .7), y0: y + rand(0, r * .4), len: 0, v: rand(2, 8), w: rand(1.5, 3.6), delay: rand(.1, 1) });
-    BFX.splats.push({ x, y, r, blobs, dots, drips, age: 0 });
+    if (poop) { r *= .8; drips.length = Math.min(drips.length, 1); }
+    BFX.splats.push({ x, y, r, blobs, dots, drips, age: 0, c1: poop ? '#ecece4' : '#6e0008', c2: poop ? '#3a3a2c' : '#a3101a' });
+    if (poop) break;
   }
   BFX.dirty = true;
 }
@@ -411,7 +424,7 @@ function drawBFX(dt) {
     const a = s.age < 3.5 ? 1 : Math.max(0, 1 - (s.age - 3.5) / 3);
     if (a <= 0) { BFX.splats.splice(i, 1); BFX.dirty = true; continue; }
     g.globalAlpha = a * .93;
-    g.fillStyle = '#6e0008';
+    g.fillStyle = s.c1;
     for (const d of s.drips) {
       if (s.age > d.delay) { d.v += dt * 10; d.len += d.v * dt; }
       g.fillRect(Math.round(d.x - d.w / 2), Math.round(d.y0), Math.round(d.w), Math.round(d.len));
@@ -419,7 +432,7 @@ function drawBFX(dt) {
     }
     for (const [bx, by, br] of s.blobs) { g.beginPath(); g.arc(s.x + bx, s.y + by, br, 0, 7); g.fill(); }
     for (const [bx, by, br] of s.dots) { g.beginPath(); g.arc(s.x + bx, s.y + by, br, 0, 7); g.fill(); }
-    g.fillStyle = '#a3101a';
+    g.fillStyle = s.c2;
     for (const [bx, by, br] of s.blobs) { g.beginPath(); g.arc(s.x + bx - br * .25, s.y + by - br * .25, br * .45, 0, 7); g.fill(); }
     BFX.dirty = true;
   }
