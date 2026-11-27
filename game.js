@@ -9,7 +9,7 @@ const CARS = [
   { id: 'muscle', name: 'STALLION GT', desc: 'Amerikansk muskelbil med racingränder och luftintag. Brutal dragkraft.', mass: 1.1, grip: 0.95, handling: 1.0, durability: 1.1 },
   { id: 'sport', name: 'VECTRA 88', desc: 'Låg kilformad sportbil med vinge. Knivskarp styrning men ömtålig.', mass: 0.9, grip: 1.15, handling: 1.18, durability: 0.8 },
   { id: 'heli', air: 'heli', name: 'SKY RANGER', desc: 'Helikopter. SPACE stiger, SHIFT sjunker, W/S framåt/bakåt och A/D svänger. Landa var du vill.', mass: 1, grip: 1, handling: 1, durability: 1.0, top: 200, acc: .7, man: .95 },
-  { id: 'spider', spider: true, name: 'JÄTTESPINDEL', desc: 'En gigantisk spindel. Klättrar på väggar och tak, svingar sig i nät med SHIFT och skjuter nät på bilar med G.', mass: .5, grip: 1, handling: 1, durability: 1.6, top: 200, acc: .85, man: 1 },
+  { id: 'spider', spider: true, name: 'JÄTTESPINDEL', desc: 'En gigantisk spindel. Klättrar på väggar och tak, svingar sig i nät med SPACE, hoppar med SHIFT och skjuter nät på bilar med G.', mass: .5, grip: 1, handling: 1, durability: 1.6, top: 200, acc: .85, man: 1 },
   { id: 'seaplane', air: 'plane', name: 'PELICAN SJÖFLYG', desc: 'Sjöflygplan som startar från vattnet. Gasa över 100 km/h och håll SPACE för att lyfta.', mass: 1, grip: 1, handling: 1, durability: 0.9, top: 300, acc: .55, man: .62 },
 ];
 const TIRES = [
@@ -890,7 +890,7 @@ function startSpider(car) {
   startWorld();
   if (engineSnd) engineSnd.stop();
   engineSnd = null;
-  showHelp('W/S GÅ · A/D SVÄNG · SPACE HOPPA<br>GÅ IN I EN VÄGG = KLÄTTRA<br>HÅLL SHIFT / MUSKNAPP = NÄTSVING · G = NÄT PÅ BIL<br>C KAMERA · M LJUD · ESC PAUS');
+  showHelp('W/S GÅ · A/D SVÄNG · SHIFT HOPPA<br>GÅ IN I EN VÄGG = KLÄTTRA<br>HÅLL SPACE / MUSKNAPP = NÄTSVING · G = NÄT PÅ BIL<br>C KAMERA · M LJUD · ESC PAUS');
   setScreen('play');
   showMsg('KRYP!', 2, '#ff3b3b');
 }
@@ -939,6 +939,10 @@ function update(dt) {
     up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.down),
     web: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyF || keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
   };
+  if (p.spider) { // spider: SPACE swings on the web, SHIFT jumps
+    inp.web = !!(keys.Space || keys.KeyF || keys.Mouse0 || touch.web);
+    inp.up = !!(keys.ShiftLeft || keys.ShiftRight || touch.up);
+  }
   if (touch.gas) inp.thr = true;
   if (touch.brake) inp.brk = true;
   if (inp.steer === 0 && touch.steer !== 0) inp.steer = touch.steer;
