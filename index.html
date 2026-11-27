@@ -156,12 +156,25 @@ body.mobile #gStats{display:none}
   body.mobile .title .t1,body.mobile .title .t2{font-size:clamp(30px,9vh,70px)}
 }
 
+
+#uw{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .4s;background:radial-gradient(ellipse at 50% -10%,rgba(160,240,255,.25),rgba(0,50,80,.15) 45%,rgba(0,20,40,.6) 100%)}
+#uw::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(100deg,rgba(180,255,255,.06) 0 14px,transparent 14px 46px);animation:caus 6s linear infinite;mix-blend-mode:screen}
+@keyframes caus{to{background-position:460px 0}}
+#uw.on{opacity:1}
+#bloodfx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4;image-rendering:pixelated;image-rendering:crisp-edges}
+#depth{position:absolute;top:110px;left:14px;font-size:11px;color:#9ff3ff;text-shadow:2px 2px 0 #000}
+body.mobile #depth{top:60px;left:10px;font-size:8px}
+#tDive{width:74px;height:74px;right:calc(40px + env(safe-area-inset-right));bottom:160px;background:radial-gradient(circle at 35% 35%,#9ff3ff,#1a7ad8);box-shadow:0 0 16px rgba(48,180,255,.6);font-size:10px;display:none}
+#tDive.show{display:flex}
+
 #loading{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:100;color:var(--cyan)}
 @media (max-width:700px){#speedo{width:160px;height:160px}#minimap{width:130px;height:130px}.bt{width:110px}#help{display:none}}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="uw"></div>
+<canvas id="bloodfx"></canvas>
 <div id="vign"></div>
 <div id="scan"></div>
 <div id="loading">BYGGER STADEN...</div>
@@ -181,6 +194,7 @@ body.mobile #gStats{display:none}
     <div><b>SPACE</b> HANDBROMS</div>
     <div><b>C</b> BYT KAMERA</div>
     <div><b>H</b> TUTA</div>
+    <div><b>2</b> DYK / UPP TILL YTAN</div>
     <div><b>M</b> LJUD AV/PÅ</div>
     <div><b>P</b> PIXELLÄGE</div>
     <div><b>ESC</b> PAUS</div>
@@ -230,7 +244,8 @@ body.mobile #gStats{display:none}
     <div class="bar"><span>EFTERLYST</span><div class="bt"><div id="fel"></div></div></div>
   </div>
   <div id="wantedTag" class="hidden">★ POLISJAKT ★</div>
-  <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · M LJUD · ESC PAUS</div>
+  <div id="depth" class="hidden"></div>
+  <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS</div>
   <div id="msg"></div>
   <canvas id="minimap" width="200" height="200"></canvas>
   <canvas id="speedo" width="240" height="240"></canvas>
@@ -242,6 +257,7 @@ body.mobile #gStats{display:none}
   <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
   <div id="tBrake" class="tbtn">BROMS<br>BACK</div>
   <div id="tGas" class="tbtn">GAS</div>
+  <div id="tDive" class="tbtn">DYK</div>
   <button id="tPause">II</button>
   <button id="tCam">CAM</button>
 </div>
@@ -270,5 +286,7 @@ body.mobile #gStats{display:none}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="game.js"></script>
+<script src="sea.js"></script>
+<script src="life.js"></script>
 </body>
 </html>
