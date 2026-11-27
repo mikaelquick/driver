@@ -40,6 +40,10 @@ const srand = mulberry32(1999);
 const sr = (a, b) => a + srand() * (b - a);
 const spick = a => a[Math.floor(srand() * a.length)];
 const $ = id => document.getElementById(id);
+const IS_MOBILE = /[?&]mobile=1/.test(location.search) || (window.matchMedia && matchMedia('(pointer: coarse)').matches) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+if (IS_MOBILE) document.body.classList.add('mobile');
+const touch = { steer: 0, gas: false, brake: false };
+if (IS_MOBILE) $('ctrlBox').innerHTML = '<div><b>VÄNSTER SPAK</b> STYR</div><div><b>GAS</b> GASA</div><div><b>BROMS/BACK</b> BROMSA & BACKA</div><div><b>CAM</b> BYT KAMERA</div><div><b>II</b> PAUS</div><div style="color:#30e8ff">SPELA I LIGGANDE LÄGE</div>';
 
 // ---------------------------------------------------------------- renderer (PS1 look)
 const canvas = $('game');
@@ -918,6 +922,9 @@ function update(dt) {
     thr: !!(keys.KeyW || keys.ArrowUp), brk: !!(keys.KeyS || keys.ArrowDown), hb: !!keys.Space,
     steer: (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0),
   };
+  if (touch.gas) inp.thr = true;
+  if (touch.brake) inp.brk = true;
+  if (inp.steer === 0 && touch.steer !== 0) inp.steer = touch.steer;
   if (wreckT > 0) { inp.thr = inp.brk = false; inp.steer = 0; inp.hb = true; }
   const surf = surfaceAt(p.x, p.z);
   const mon = p.tire.id === 'monster', bal = p.tire.id === 'balloon';
@@ -1237,7 +1244,7 @@ function drawSpeedo() {
   // digital
   g.fillStyle = '#000'; g.fillRect(cx - 42, cy + 30, 84, 26);
   g.font = '16px "Press Start 2P",monospace'; g.fillStyle = '#39ff88'; g.fillText(String(Math.round(kmh)).padStart(3, '0'), cx - 8, cy + 44);
-  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW ? 'N' : p.gear), cx + 30, cy + 44);
+  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW && !touch.gas ? 'N' : p.gear), cx + 30, cy + 44);
   g.font = '7px "Press Start 2P",monospace'; g.fillStyle = '#aaa'; g.fillText('KM/H', cx, cy + 66); g.fillText('x1000 RPM', cx, cy - 30);
 }
 function drawMinimap() {
@@ -1334,6 +1341,9 @@ function setScreen(s) {
   screen = s;
   for (const k in screens) $(screens[k]).classList.toggle('on', k === s);
   $('hud').classList.toggle('hidden', !(s === 'play'));
+  $('touch').classList.toggle('on', s === 'play');
+  document.body.classList.toggle('playing', s === 'play');
+  if (s !== 'play') resetTouch();
   if (s === 'select') refreshSelect();
   if (s === 'garage') refreshGarage();
   if (s === 'menu' || s === 'select' || s === 'garage') {
@@ -1442,6 +1452,43 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (screen === 'play') setScreen('pause'); });
+
+// ---------------------------------------------------------------- touch controls
+function resetTouch() {
+  touch.steer = 0; touch.gas = false; touch.brake = false; stickId = null;
+  $('stickKnob').style.transform = ''; $('tGas').classList.remove('down'); $('tBrake').classList.remove('down');
+}
+let stickId = null, stickCx = 0, stickCy = 0;
+const STICK_R = 50;
+function stickMove(x, y) {
+  let dx = x - stickCx, dy = y - stickCy; const d = Math.hypot(dx, dy);
+  if (d > STICK_R) { dx *= STICK_R / d; dy *= STICK_R / d; }
+  $('stickKnob').style.transform = `translate(${dx}px,${dy}px)`;
+  let v = dx / STICK_R; v = Math.abs(v) < .08 ? 0 : v;           // dead zone
+  touch.steer = -Math.sign(v) * Math.pow(Math.abs(v), 1.3);        // left = +1
+}
+(function setupTouch() {
+  const zone = $('stickZone'), base = $('stickBase');
+  zone.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (stickId !== null) return;
+    stickId = e.pointerId; try { zone.setPointerCapture(e.pointerId); } catch (_) { }
+    const r = base.getBoundingClientRect(); stickCx = r.left + r.width / 2; stickCy = r.top + r.height / 2;
+    stickMove(e.clientX, e.clientY);
+  });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === stickId) { e.preventDefault(); stickMove(e.clientX, e.clientY); } });
+  const end = e => { if (e.pointerId === stickId) { stickId = null; touch.steer = 0; $('stickKnob').style.transform = ''; } };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
+  const btn = (el, key) => {
+    const on = e => { e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (_) { } touch[key] = true; el.classList.add('down'); AudioSys.init(); };
+    const off = () => { touch[key] = false; el.classList.remove('down'); };
+    el.addEventListener('pointerdown', on); el.addEventListener('pointerup', off); el.addEventListener('pointercancel', off); el.addEventListener('lostpointercapture', off);
+  };
+  btn($('tGas'), 'gas'); btn($('tBrake'), 'brake');
+  $('tPause').addEventListener('click', () => { if (screen === 'play') setScreen('pause'); });
+  $('tCam').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
+  document.addEventListener('contextmenu', e => { if (IS_MOBILE) e.preventDefault(); });
+  document.addEventListener('gesturestart', e => e.preventDefault());
+})();
 
 // ---------------------------------------------------------------- loop
 let last = performance.now();

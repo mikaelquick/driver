@@ -2,7 +2,9 @@
 <html lang="sv">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Ocean Heat '99</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -94,6 +96,66 @@ button{font-family:inherit;cursor:pointer}
 .vlist{display:flex;flex-direction:column;gap:14px;margin-top:36px;align-items:center}
 #overStats{font-size:10px;line-height:2.2;margin-top:24px;text-align:center;color:#ddd}
 #overStats b{color:var(--yellow)}
+
+/* ---------- touch controls (mobile) ---------- */
+body.mobile{touch-action:none;-webkit-touch-callout:none}
+#touch{position:fixed;inset:0;z-index:6;pointer-events:none;display:none}
+body.mobile #touch.on{display:block}
+#stickZone{position:absolute;left:0;bottom:0;width:45%;height:70%;pointer-events:auto;touch-action:none}
+#stickBase{position:absolute;width:130px;height:130px;border-radius:50%;border:3px solid rgba(255,255,255,.55);background:rgba(20,8,40,.35);box-shadow:0 0 18px rgba(48,232,255,.35);left:calc(28px + env(safe-area-inset-left));bottom:28px;pointer-events:none}
+#stickKnob{position:absolute;width:58px;height:58px;border-radius:50%;left:36px;top:36px;background:radial-gradient(circle at 35% 35%,#9ff3ff,#1aa6d8);border:3px solid #fff;box-shadow:0 0 14px rgba(48,232,255,.7)}
+.tbtn{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;color:#fff;text-shadow:2px 2px 0 #000;border:3px solid rgba(255,255,255,.75);user-select:none;-webkit-user-select:none}
+#tGas{width:104px;height:104px;right:calc(24px + env(safe-area-inset-right));bottom:44px;background:radial-gradient(circle at 35% 35%,#7dffb0,#16a050);box-shadow:0 0 16px rgba(57,255,136,.5)}
+#tBrake{width:84px;height:84px;right:calc(140px + env(safe-area-inset-right));bottom:22px;background:radial-gradient(circle at 35% 35%,#ff8a9a,#c01830);box-shadow:0 0 16px rgba(255,60,80,.5);flex-direction:column;font-size:8px;line-height:1.6;text-align:center}
+.tbtn.down{transform:scale(.92);filter:brightness(1.35)}
+#tPause{position:absolute;pointer-events:auto;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(16,6,28,.7);border:2px solid #fff;color:#fff;font-size:10px;padding:8px 12px}
+#tCam{position:absolute;pointer-events:auto;top:calc(8px + env(safe-area-inset-top));left:calc(50% + 52px);background:rgba(16,6,28,.7);border:2px solid #fff;color:#fff;font-size:10px;padding:8px 10px}
+#rotate{position:fixed;inset:0;z-index:60;background:rgba(8,0,16,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;font-size:12px;text-align:center;line-height:2;padding:24px}
+#rotate .ph{font-size:44px;animation:rot 1.6s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){body.mobile.playing #rotate{display:flex}}
+
+/* ---------- mobile HUD sizes ---------- */
+body.mobile #help{display:none}
+body.mobile #bars{top:calc(8px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left));gap:5px}
+body.mobile .bar{font-size:6px;gap:6px}
+body.mobile .bar span{width:58px}
+body.mobile .bt{width:90px;height:9px;border-width:1px}
+body.mobile #wantedTag{top:46px;left:10px;font-size:7px}
+body.mobile #speedo{width:100px;height:100px;right:calc(8px + env(safe-area-inset-right));bottom:auto;top:calc(8px + env(safe-area-inset-top))}
+body.mobile #minimap{width:84px;height:84px;left:auto;right:calc(114px + env(safe-area-inset-right));bottom:auto;top:calc(16px + env(safe-area-inset-top))}
+body.mobile #msg{font-size:15px;top:24%}
+
+/* ---------- mobile menus ---------- */
+body.mobile .hdr{font-size:15px;top:10px}
+body.mobile .btns{bottom:10px;gap:10px}
+body.mobile .btn{font-size:10px;padding:11px 14px}
+body.mobile .sub{font-size:10px;margin-top:12px}
+body.mobile .mlist{margin-top:28px}
+body.mobile .foot{display:none}
+body.mobile .selbar{bottom:64px;gap:6px}
+body.mobile .carinfo{padding:10px 12px}
+body.mobile #carName{font-size:12px}
+body.mobile #carDesc{font-size:7px;margin-top:6px}
+body.mobile .stats{font-size:6px;gap:5px 8px;margin-top:8px}
+body.mobile .stats .sb{min-width:60px;height:8px}
+body.mobile .arrow{font-size:26px;padding:4px}
+body.mobile #sGarage{align-items:center;justify-content:flex-end;padding:40px 8px 62px}
+body.mobile .gpanel{max-height:none;padding:10px 12px;width:min(560px,100%)}
+body.mobile .grow{margin-bottom:6px;padding:4px}
+body.mobile .glabel{font-size:8px;margin-bottom:5px}
+body.mobile .opt{font-size:7px;padding:6px 3px;min-height:38px}
+body.mobile .opt small{font-size:6px}
+body.mobile .swatch{height:30px}
+body.mobile .gname{font-size:10px;margin-bottom:6px}
+body.mobile #gStats{display:none}
+@media (orientation:landscape) and (max-height:500px){
+  body.mobile #sGarage{align-items:flex-end;justify-content:center;padding:36px 10px 56px}
+  body.mobile .gpanel{width:min(380px,55vw)}
+  body.mobile .selbar{width:min(560px,calc(100vw - 20px))}
+  body.mobile .title .t1,body.mobile .title .t2{font-size:clamp(30px,9vh,70px)}
+}
+
 #loading{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:100;color:var(--cyan)}
 @media (max-width:700px){#speedo{width:160px;height:160px}#minimap{width:130px;height:130px}.bt{width:110px}#help{display:none}}
 </style>
@@ -173,6 +235,17 @@ button{font-family:inherit;cursor:pointer}
   <canvas id="minimap" width="200" height="200"></canvas>
   <canvas id="speedo" width="240" height="240"></canvas>
 </div>
+
+
+<!-- TOUCH CONTROLS -->
+<div id="touch">
+  <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+  <div id="tBrake" class="tbtn">BROMS<br>BACK</div>
+  <div id="tGas" class="tbtn">GAS</div>
+  <button id="tPause">II</button>
+  <button id="tCam">CAM</button>
+</div>
+<div id="rotate"><div class="ph">📱</div>VRID MOBILEN<br>TILL LIGGANDE LÄGE</div>
 
 <!-- PAUSE -->
 <div id="sPause" class="screen">
