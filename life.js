@@ -178,13 +178,14 @@ function stepPed(p, dt) {
   }
   p.phase += dt * sp * (p.running ? 2.6 : 4.2);
 }
-function killPed(p, vx, vz, speed, crush) {
+function killPed(p, vx, vz, speed, crush, noBlame = false) {
   p.alive = false; p.panicT = 0;
   const lying = p.kind === 'lounge';
   p.dead = { t: 0, vx: vx * rand(.6, 1.05) + rand(-1.5, 1.5), vz: vz * rand(.6, 1.05) + rand(-1.5, 1.5), vy: crush ? 0 : 2.5 + speed * .28, rx: lying ? -Math.PI / 2 : 0, ry: p.h, rz: 0, srx: rand(5, 11) * (Math.random() < .5 ? -1 : 1), sry: rand(-5, 5), landed: !!crush, crushed: !!crush, bounced: false, gy: 0 };
   p.y = lying ? .2 : .3;
   if (crush) spawnPool(p.x, p.z, rand(1.4, 2));
   spawnBlood(p.x, .9, p.z, Math.round(30 + speed * 2.2 + (crush ? 30 : 0)), vx, vz);
+  if (noBlame) { if (Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < 60) { AudioSys.splat(.4); AudioSys.scream(.5); } return; }
   screenSplat(clamp(speed / 22, .35, 1) + (crush ? .3 : 0));
   AudioSys.splat(clamp(speed / 20, .3, 1)); AudioSys.scream();
   shake = Math.min(1.2, shake + .25);

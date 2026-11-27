@@ -84,6 +84,9 @@ button{font-family:inherit;cursor:pointer}
 .bt div{height:100%;width:0}
 #dmg{background:linear-gradient(90deg,#ffd23f,#ff3b1f)}
 #fel{background:linear-gradient(90deg,#3b6bff,#ff2a2a)}
+#waveBanner{position:absolute;top:calc(64px + env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:15px;color:#ff5a2a;text-shadow:3px 3px 0 #000,0 0 14px rgba(255,80,30,.6)}
+#waveBanner small{display:block;font-size:10px;color:#fff;margin-top:8px}
+body.mobile #waveBanner{font-size:10px;top:40px}body.mobile #waveBanner small{font-size:7px}
 #shieldBar{background:linear-gradient(90deg,#1a6aff,#7ae0ff)}
 .shieldRow{display:none}body.hasShield .shieldRow{display:flex}
 .pu-shield i{position:absolute;left:22px;top:6px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle,rgba(90,200,255,.08) 55%,rgba(90,200,255,.7));border:2px solid #000}
@@ -280,6 +283,7 @@ body.spider #tUp{display:flex;bottom:158px}
     <div class="bar"><span>EFTERLYST</span><div class="bt"><div id="fel"></div></div></div>
     <div class="bar shieldRow"><span>SKÖLD</span><div class="bt"><div id="shieldBar"></div></div></div>
   </div>
+  <div id="waveBanner" class="hidden"></div>
   <div id="wantedTag" class="hidden">★ POLISJAKT ★</div>
   <div id="depth" class="hidden"></div>
   <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS</div>
@@ -340,5 +344,6 @@ body.spider #tUp{display:flex;bottom:158px}
 <script src="spider.js"></script>
 <script src="powerups.js"></script>
 <script src="forms.js"></script>
+<script src="waves.js"></script>
 </body>
 </html>

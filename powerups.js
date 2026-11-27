@@ -164,6 +164,7 @@ function clearShot(ax, ay, az, bx, by, bz) {
 }
 function targetPos(t, out) {
   if (t === PH) return out.set(PH.x, PH.y + 1.2, PH.z);
+  if (t.hippo) return out.set(t.x, t.y + 1.3 * t.s, t.z);
   return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
 }
 function findTarget(G, st) {
@@ -172,6 +173,7 @@ function findTarget(G, st) {
   let best = null, bd = st.range;
   const cand = traffic.filter(c => c.mode === 'chase');
   if (PH.st === 'chase') cand.push(PH);
+  { const hs = hippoTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, hs.length); i++) cand.push(hs[i]); }
   for (const c of cand) {
     targetPos(c, _pl);
     const d = _pl.distanceTo(_pw);
@@ -189,7 +191,8 @@ function updateGun(dt) {
     G.scanT = .2;
     G.target = p.wmode === 'under' || wreckT > 0 ? null : findTarget(G, st);
   }
-  if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
+  if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
+  else if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
   if (G.target === PH && PH.st !== 'chase') G.target = null;
   G.flash.visible = false;
   if (!G.target) { // idle: slowly sweep around
@@ -200,7 +203,7 @@ function updateGun(dt) {
   }
   // aim (lead the target a little)
   const t = G.target; targetPos(t, _pl);
-  const tvx = t === PH ? PH.vx : (t.vx || 0), tvz = t === PH ? PH.vz : (t.vz || 0);
+  const tvx = t === PH ? PH.vx : t.hippo ? Math.sin(t.h) * 10 : (t.vx || 0), tvz = t === PH ? PH.vz : t.hippo ? Math.cos(t.h) * 10 : (t.vz || 0);
   G.tip.getWorldPosition(_pw);
   const tt = _pl.distanceTo(_pw) / 260; _pl.x += tvx * tt; _pl.z += tvz * tt;
   const local = G.root.worldToLocal(_pl.clone());
@@ -221,6 +224,7 @@ function updateGun(dt) {
 }
 function damageTarget(t, dmg, x, y, z) {
   for (let k = 0; k < 5; k++) spawnSpark(x, y, z, 5);
+  if (t.hippo) { hippoHurt(t, dmg * 1.4, (t.x - player.x) * .05, (t.z - player.z) * .05); return; }
   if (t === PH) {
     PH.hp = (PH.hp === undefined ? 260 : PH.hp) - dmg;
     if (PH.hp <= 0 && PH.st === 'chase') { PH.hp = 260; leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); for (let k = 0; k < 6; k++) emitSmoke(PH.x, PH.y, PH.z, true); AudioSys.crash(10); }
