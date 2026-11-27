@@ -937,10 +937,10 @@ function update(dt) {
     thr: !!(keys.KeyW || keys.ArrowUp), brk: !!(keys.KeyS || keys.ArrowDown), hb: !!keys.Space,
     steer: (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0),
     up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.down),
-    web: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyF || keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
+    web: !!(keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
   };
-  if (p.spider) { // spider: SPACE swings on the web, SHIFT jumps
-    inp.web = !!(keys.Space || keys.KeyF || keys.Mouse0 || touch.web);
+  if (p.spider && !p.ufo) { // spider: SPACE swings on the web, SHIFT jumps
+    inp.web = !!(keys.Space || keys.Mouse0 || touch.web);
     inp.up = !!(keys.ShiftLeft || keys.ShiftRight || touch.up);
   }
   if (touch.gas) inp.thr = true;
@@ -948,7 +948,8 @@ function update(dt) {
   if (inp.steer === 0 && touch.steer !== 0) inp.steer = touch.steer;
   if (wreckT > 0) { inp.thr = inp.brk = false; inp.steer = 0; inp.hb = true; inp.up = false; inp.dn = p.air === 'heli'; }
   const ox = p.x, oz = p.z, sp0 = Math.abs(p.vf);
-  if (p.spider) updateSpider(p, inp, dt);
+  if (p.ufo) updateUfo(p, inp, dt);
+  else if (p.spider) updateSpider(p, inp, dt);
   else if (p.air) updateAircraft(p, inp, dt);
   else {
   seaPlayerPre(p);
@@ -1030,7 +1031,7 @@ function update(dt) {
   updateSmoke(dt);
 
   // ---- visuals
-  if (p.spider) updateSpiderVisual(p, dt); else if (p.air) updateAircraftVisual(p, dt); else updatePlayerVisual(p, dt, inp);
+  if (p.ufo) updateUfoVisual(p, dt); else if (p.spider) updateSpiderVisual(p, dt); else if (p.air) updateAircraftVisual(p, dt); else updatePlayerVisual(p, dt, inp);
   for (const c of traffic) updateAIVisual(c, dt);
   const flash = Math.floor(performance.now() / 120) % 2;
   M.lbR.color.set(flash ? 0xff1010 : 0x330000); M.lbB.color.set(flash ? 0x000822 : 0x2050ff);
@@ -1217,15 +1218,15 @@ function updateAIVisual(c, dt) {
 const _look = new THREE.Vector3(), _cp = new THREE.Vector3();
 function updateCamera(dt) {
   const p = player, ride = p.air ? 0 : p.obj.axleY - .36;
-  if (!p.spider) camYaw += angDiff(camYaw, p.h) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
+  if (!p.spider || p.ufo) camYaw += angDiff(camYaw, p.h) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-  if (p.spider) spiderCamera(dt, _look);
-  else if (camMode === 2 && p.air) {
+  if (p.spider && !p.ufo) spiderCamera(dt, _look);
+  else if (camMode === 2 && (p.air || p.ufo)) {
     const up = p.air === 'heli' ? 1.9 : 3.2, fw = p.air === 'heli' ? 1.4 : 1.6;
     camera.position.set(p.x + Math.sin(p.h) * fw, p.y + up, p.z + Math.cos(p.h) * fw);
     _look.set(p.x + Math.sin(p.h) * 30, p.y + up - 30 * Math.sin(p.lean || 0), p.z + Math.cos(p.h) * 30);
-  } else if (p.air) {
-    const far = camMode === 1, dist = (p.air === 'heli' ? 13 : 18) * (far ? 1.8 : 1), hgt = (p.air === 'heli' ? 5 : 5.5) * (far ? 2 : 1);
+  } else if (p.air || p.ufo) {
+    const far = camMode === 1, dist = (p.ufo ? 10.5 : p.air === 'heli' ? 13 : 18) * (far ? 1.8 : 1), hgt = (p.ufo ? 4.6 : p.air === 'heli' ? 5 : 5.5) * (far ? 2 : 1);
     _cp.set(p.x - fx * dist, p.y + hgt, p.z - fz * dist);
     camera.position.lerp(_cp, Math.min(1, dt * 6));
     _look.set(p.x + fx * 6, p.y + 1.6, p.z + fz * 6);
@@ -1257,7 +1258,7 @@ function updateCamera(dt) {
 function updateAudio(dt, inp) {
   if (!AudioSys.ctx) return;
   const p = player;
-  if (engineSnd) engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load);
+  if (engineSnd) { if (p.ufo) engineSnd.setVol(0); else engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load); }
   const t = AudioSys.ctx.currentTime;
   AudioSys.scrG.gain.setTargetAtTime(p.skidding && surfaceAt(p.x, p.z) !== 'sand' ? clamp(.08 + p.slip * .03, 0, .32) : 0, t, .04);
   let nd = 1e9, nc = null;
@@ -1302,11 +1303,11 @@ function drawSpeedo() {
   // digital
   g.fillStyle = '#000'; g.fillRect(cx - 42, cy + 30, 84, 26);
   g.font = '16px "Press Start 2P",monospace'; g.fillStyle = '#39ff88'; g.fillText(String(Math.round(kmh)).padStart(3, '0'), cx - 8, cy + 44);
-  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.spider ? 'S' : p.air ? (p.air === 'heli' ? 'H' : 'F') : p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW && !touch.gas ? 'N' : p.gear), cx + 30, cy + 44);
+  g.font = '12px "Press Start 2P",monospace'; g.fillStyle = '#ffe14a'; g.fillText(p.ufo ? 'U' : p.spider ? 'S' : p.air ? (p.air === 'heli' ? 'H' : 'F') : p.gear === -1 ? 'R' : (Math.abs(p.vf) < .3 && !keys.KeyW && !touch.gas ? 'N' : p.gear), cx + 30, cy + 44);
   g.font = '7px "Press Start 2P",monospace'; g.fillStyle = '#aaa'; g.fillText('KM/H', cx, cy + 66); g.fillText('x1000 RPM', cx, cy - 30);
 }
 function drawMinimap() {
-  const p = player, g = mm, S = 200, c = S / 2, k = .32 / (1 + (p.air ? Math.max(0, p.y - Math.max(0, groundH(p.x, p.z))) : 0) / 120);
+  const p = player, g = mm, S = 200, c = S / 2, k = .32 / (1 + (p.air || p.ufo ? Math.max(0, p.y - Math.max(0, groundH(p.x, p.z))) : 0) / 120);
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
   g.save(); g.beginPath(); g.arc(c, c, c - 3, 0, 7); g.clip();
   g.fillStyle = '#222'; g.fillRect(0, 0, S, S);
@@ -1336,7 +1337,8 @@ function drawHUD() {
   drawSpeedo(); drawMinimap();
   $('dmg').style.width = (player.damage * 100) + '%';
   $('fel').style.width = (felony * 100) + '%';
-  if (player.spider) { const d = $('depth'), agl = Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z)))); d.classList.toggle('hidden', agl < 2); d.textContent = `HÖJD ${agl} M`; }
+  if (player.ufo) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `RYMDSKEPP · HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M`; }
+  else if (player.spider) { const d = $('depth'), agl = Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z)))); d.classList.toggle('hidden', agl < 2); d.textContent = `HÖJD ${agl} M`; }
   else if (player.air) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M` + (player.air === 'plane' ? ` · GAS ${Math.round(player.thr * 100)}%` : ''); }
 }
 
@@ -1514,6 +1516,7 @@ addEventListener('keydown', e => {
       if (e.code === 'Escape') setScreen('pause');
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
       if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
+      if (e.code === 'KeyF') toggleUfo();
       if (e.code === 'KeyH') AudioSys.horn(.3);
       if (e.code === 'Digit2' || e.code === 'Numpad2') toggleDive();
       break;
@@ -1562,6 +1565,7 @@ function stickMove(x, y) {
   };
   btn($('tGas'), 'gas'); btn($('tBrake'), 'brake'); btn($('tUp'), 'up'); btn($('tDn'), 'down'); btn($('tWeb'), 'web'); btn($('tShoot'), 'shoot');
   $('tDive').addEventListener('pointerdown', e => { e.preventDefault(); toggleDive(); });
+  $('tUfo').addEventListener('pointerdown', e => { e.preventDefault(); toggleUfo(); });
   $('tPause').addEventListener('click', () => { if (screen === 'play') setScreen('pause'); });
   $('tCam').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
   document.addEventListener('contextmenu', e => { if (IS_MOBILE) e.preventDefault(); });

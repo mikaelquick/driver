@@ -290,7 +290,7 @@ function drawHeliMap(g) {
   g.beginPath(); g.arc(PH.x, PH.z, 11, 0, 7); g.fill();
   g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(PH.x - 16, PH.z); g.lineTo(PH.x + 16, PH.z); g.moveTo(PH.x, PH.z - 16); g.lineTo(PH.x, PH.z + 16); g.stroke();
 }
-function airSilence() { if (PH.snd) PH.snd.setVol(0); }
+function airSilence() { if (PH.snd) PH.snd.setVol(0); if (typeof PU !== "undefined" && PU.ufoSnd) PU.ufoSnd.setVol(0); }
 
 // ---------------------------------------------------------------- sounds
 AudioSys.makeRotor = function (vol = 1) {

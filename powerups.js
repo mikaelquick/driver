@@ -10,6 +10,8 @@ const CROWN_N = 12;
 const POWERS = [
   { id: 'gun', name: 'KULSPRUTA', icon: 'gun', max: 5,
     desc: l => l === 0 ? 'Monteras på taket. Skjuter automatiskt på poliser som jagar dig – men bara när den ser dem.' : `Snabbare eld, längre räckvidd och mer skada. (NIVÅ ${l + 1})` },
+  { id: 'ufo', name: 'RYMDSKEPP', icon: 'ufo', max: 1,
+    desc: () => 'Tryck F så formar sig ditt fordon om till ett flygande tefat med glaskupol – i samma färger. F igen för att förvandlas tillbaka.' },
 ];
 
 // ---------------------------------------------------------------- crowns
@@ -68,6 +70,7 @@ function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; $('puPick').classList.add('hidden');
   PU.gun = null; PU.wrecks.length = 0;
+  document.body.classList.remove('hasUfo'); if (PU.ufoSnd) PU.ufoSnd.setVol(0);
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
   for (const c of traffic) c.hp = 100;
@@ -94,6 +97,7 @@ function choosePower(i) {
   const pw = PU.opts[i]; if (!pw) return;
   const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
   PU.choosing = false; $('puPick').classList.add('hidden');
+  if (pw.id === 'ufo') { document.body.classList.add('hasUfo'); showMsg(IS_MOBILE ? 'TRYCK UFO FÖR RYMDSKEPP!' : 'TRYCK F FÖR RYMDSKEPP!', 3, '#30e8ff'); }
   if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
   last = performance.now();
