@@ -359,8 +359,8 @@ function fireShell(p) {
   shake = Math.min(1.2, shake + .45);
   if (AudioSys.ctx) AudioSys.boom(.8);
 }
-function explode(x, y, z) {
-  const R = 10;
+function explode(x, y, z, owner) {
+  const R = 10, byP = !owner || owner === player;
   for (let k = 0; k < 40; k++) spawnSpark(x, y + .5, z, 12);
   for (let k = 0; k < 8; k++) emitSmoke(x + rand(-2, 2), y + rand(0, 2), z + rand(-2, 2), true);
   const fl = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: .9, depthWrite: false }));
@@ -376,16 +376,17 @@ function explode(x, y, z) {
     if (c.mode !== 'crashed') toCrashed(c);
     c.vx += dx / (dd || 1) * f; c.vz += dz / (dd || 1) * f; c.spin = rand(-4, 4); c.crashT = -6;
     PU.wrecks.push({ c, t: 0 });
-    if (wasChase) { stats.cops = (stats.cops || 0) + 1; showMsg('POLISBIL UTSLAGEN!', 1.4, '#ffd84a'); addXP(3); }
+    if (wasChase && byP) { stats.cops = (stats.cops || 0) + 1; showMsg('POLISBIL UTSLAGEN!', 1.4, '#ffd84a'); addXP(3); }
   }
   for (const q of peds) {
     if (!q.alive) continue;
     const dx = q.x - x, dz = q.z - z, dd = Math.hypot(dx, dz);
-    if (dd < R * .8) killPed(q, dx / (dd || 1) * 14, dz / (dd || 1) * 14, 14, false);
+    if (dd < R * .8) killPed(q, dx / (dd || 1) * 14, dz / (dd || 1) * 14, 14, false, !byP);
   }
   for (const m of mutantTargets(x, z, R + 2)) { const dd = Math.hypot(m.x - x, m.z - z); if (dd < R + 2) mutantHurt(m, 200 * (1 - dd / (R + 2)) + 40, (m.x - x) / (dd || 1) * 14, (m.z - z) / (dd || 1) * 14); }
   for (const h of hippoTargets(x, z, R + 2)) { const dd = Math.hypot(h.x - x, h.z - z); if (dd < R + 2) hippoHurt(h, 260 * (1 - dd / (R + 2)) + 40, (h.x - x) / (dd || 1) * 14, (h.z - z) / (dd || 1) * 14); }
   if (PH.st === 'chase' && Math.hypot(PH.x - x, PH.y - y, PH.z - z) < 14) { leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); }
+  rivalsBlast(x, y, z, R, owner);
 }
 function updateShells(dt) {
   for (let i = SHELLS.length - 1; i >= 0; i--) {
@@ -399,9 +400,10 @@ function updateShells(dt) {
       if (!boom && PH.st === 'chase' && Math.hypot(PH.x - s.x, PH.y - s.y, PH.z - s.z) < 5) boom = true;
       if (!boom) for (const m of mutantTargets(s.x, s.z, 2.5)) if (Math.abs(s.y - m.y - 1.5) < 2) { boom = true; break; }
       if (!boom) for (const h of hippoTargets(s.x, s.z, 3)) if (Math.abs(s.y - h.y - 1.2) < 2.2) { boom = true; break; }
+      if (!boom && rivalShellHit(s.x, s.y, s.z, s.owner)) boom = true;
     }
     s.m.position.set(s.x, s.y, s.z);
-    if (boom) { if (s.x > WATER_X && groundH(s.x, s.z) < 0 && s.y < .5) { splashBurst(s.x, s.z, 20); AudioSys.splash(.6); } else explode(s.x, s.y, s.z); scene.remove(s.m); s.m.geometry.dispose(); SHELLS.splice(i, 1); }
+    if (boom) { if (s.x > WATER_X && groundH(s.x, s.z) < 0 && s.y < .5) { splashBurst(s.x, s.z, 20); AudioSys.splash(.6); } else explode(s.x, s.y, s.z, s.owner); scene.remove(s.m); s.m.geometry.dispose(); SHELLS.splice(i, 1); }
   }
   for (let i = BOOMS.length - 1; i >= 0; i--) {
     const b = BOOMS[i]; b.t += dt;

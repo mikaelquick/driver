@@ -278,6 +278,7 @@ function targetPos(t, out) {
   if (t.hippo) return out.set(t.x, t.y + 1.3 * t.s, t.z);
   if (t.mutant) return out.set(t.x, t.y + 1.6 * t.s, t.z);
   if (t.seaFoe) return out.set(t.x, t.y + (t === SEA.boss ? 0 : .4), t.z);
+  if (t.rival || t.beast || t.saucer) return rivalTargetPos(t, out);
   return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
 }
 function findTarget(G, st) {
@@ -287,6 +288,7 @@ function findTarget(G, st) {
   const cand = traffic.filter(c => c.mode === 'chase');
   if (PH.st === 'chase') cand.push(PH);
   for (const f of seaTargets(p.x, p.z, st.range)) cand.push(f);
+  for (const f of rivalTargets(p.x, p.z, st.range)) cand.push(f);
   { const ms = mutantTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, ms.length); i++) cand.push(ms[i]); }
   { const hs = hippoTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, hs.length); i++) cand.push(hs[i]); }
   for (const c of cand) {
@@ -306,7 +308,8 @@ function updateGun(dt) {
     G.scanT = .2;
     G.target = wreckT > 0 ? null : findTarget(G, st);
   }
-  if (G.target && G.target.seaFoe) { if (G.target === SEA.boss ? G.target.st !== 'fight' : (G.target.st !== 'patrol' && G.target.st !== 'hunt')) G.target = null; }
+  if (G.target && (G.target.rival || G.target.beast || G.target.saucer)) { if (!rivalTargetAlive(G.target)) G.target = null; }
+  else if (G.target && G.target.seaFoe) { if (G.target === SEA.boss ? G.target.st !== 'fight' : (G.target.st !== 'patrol' && G.target.st !== 'hunt')) G.target = null; }
   else if (G.target && G.target.mutant) { if (G.target.st !== 'roam' && G.target.st !== 'chase') G.target = null; }
   else if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
   else if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
@@ -353,6 +356,7 @@ function damageTarget(t, dmg, x, y, z) {
     if (PH.hp <= 0 && PH.st === 'chase') { PH.hp = 260; leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); for (let k = 0; k < 6; k++) emitSmoke(PH.x, PH.y, PH.z, true); AudioSys.crash(10); }
     return;
   }
+  if (t.rival || t.beast || t.saucer) { rivalApplyHit(t, dmg, player, x, y, z); return; }
   if (t.mode !== 'chase') return;
   t.hp = (t.hp === undefined ? 100 : t.hp) - dmg;
   addFelony(.003);

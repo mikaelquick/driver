@@ -136,6 +136,9 @@ body.mobile #touch.on{display:block}
 .tbtn.down{transform:scale(.92);filter:brightness(1.35)}
 #tPause{position:absolute;pointer-events:auto;top:calc(8px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(16,6,28,.7);border:2px solid #fff;color:#fff;font-size:10px;padding:8px 12px}
 #tCam{position:absolute;pointer-events:auto;top:calc(8px + env(safe-area-inset-top));left:calc(50% + 52px);background:rgba(16,6,28,.7);border:2px solid #fff;color:#fff;font-size:10px;padding:8px 10px}
+#tMap{position:absolute;pointer-events:auto;top:calc(8px + env(safe-area-inset-top));left:calc(50% + 112px);background:rgba(16,6,28,.7);border:2px solid #fff;color:#fff;font-size:10px;padding:8px 10px}
+#tHorn{width:58px;height:58px;left:calc(170px + env(safe-area-inset-left));bottom:30px;background:radial-gradient(circle at 35% 35%,#fff7a0,#c8a010);box-shadow:0 0 14px rgba(255,220,60,.5);font-size:8px;color:#222;text-shadow:none}
+#bigMapClose{margin-top:10px}
 #rotate{position:fixed;inset:0;z-index:60;background:rgba(8,0,16,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;font-size:12px;text-align:center;line-height:2;padding:24px}
 #rotate .ph{font-size:44px;animation:rot 1.6s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
@@ -223,6 +226,29 @@ body.tankForm #tUp{display:flex}
 .pu-ufo:after{content:'';position:absolute;left:36px;top:50px;width:20px;height:6px;background:#8affff;border:2px solid #000}
 body.spider #tUp{display:flex;bottom:158px}
 
+/* ---------- big map ---------- */
+#bigMap{position:fixed;inset:0;z-index:8;background:rgba(6,2,14,.88);display:flex;flex-direction:column;align-items:center;justify-content:center}
+#bigMap.hidden{display:none}
+#bigMapCv{width:min(94vw,calc(100vh - 170px));height:min(94vw,calc(100vh - 170px));border:3px solid var(--cyan);box-shadow:0 0 0 3px #000,0 0 30px rgba(48,232,255,.35);cursor:crosshair;image-rendering:pixelated;background:#111}
+#bigMapHdr{font-size:14px;color:#fff;text-shadow:3px 3px 0 var(--pink);margin-bottom:10px;letter-spacing:.12em}
+#bigMapHelp{font-size:8px;color:#cbd;margin-top:10px;line-height:2;text-align:center}
+#bigMapHelp b{color:var(--yellow)}
+/* ---------- rival popup / mission ---------- */
+#rvAsk{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:rgba(0,0,0,.45)}
+#rvAsk.hidden{display:none}
+#rvBox{background:var(--panel);border:3px solid var(--yellow);box-shadow:0 0 0 3px #000,0 0 26px rgba(255,225,74,.4);padding:22px 26px;text-align:center;max-width:min(560px,92vw)}
+#rvWho{font-size:15px;color:var(--yellow);text-shadow:2px 2px 0 #000}
+#rvTxt{font-size:9px;color:#eee;line-height:1.9;margin:14px 0 18px}
+#rvBtns{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+#rvBtns .btn.sel{outline:3px solid var(--yellow)}
+#rvTeamBtn{background:linear-gradient(180deg,#3aff8a,#109040)!important;border-color:#d0ffe0!important;color:#062010}
+#rvFoeBtn{background:linear-gradient(180deg,#ff5a5a,#a01010)!important;border-color:#ffd0d0!important}
+#mission{position:absolute;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);text-align:center;font-size:11px;color:#39ff88;text-shadow:2px 2px 0 #000,0 0 10px rgba(57,255,136,.5)}
+#mission small{display:block;font-size:8px;color:#fff;margin-top:6px}
+#teamList{position:absolute;top:150px;left:14px;font-size:8px;line-height:1.9;text-shadow:2px 2px 0 #000}
+body.mobile #teamList{top:80px;left:10px;font-size:6px}
+body.mobile #mission{font-size:8px}
+
 #loading{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;font-size:14px;z-index:100;color:var(--cyan)}
 @media (max-width:700px){#speedo{width:160px;height:160px}#minimap{width:130px;height:130px}.bt{width:110px}#help{display:none}}
 </style>
@@ -250,11 +276,12 @@ body.spider #tUp{display:flex;bottom:158px}
     <div><b>SPACE</b> HANDBROMS</div>
     <div><b>V</b> BYT KAMERA</div>
     <div><b>F / C / X</b> RYMDSKEPP / TANK / SPINDEL</div>
-    <div><b>H</b> TUTA</div>
+    <div><b>H</b> TUTA · NÄRA EN RIVAL: TEAM ELLER FIENDE</div>
+    <div><b>M</b> KARTA · KLICKA = VÄGPUNKT</div>
     <div><b>2</b> DYK / UPP TILL YTAN</div>
     <div><b>SPACE / SHIFT</b> STIG / SJUNK (FLYG)</div>
     <div><b>SPINDEL:</b> SPACE NÄTSVING · SHIFT HOPP · <b>G</b> NÄT PÅ BIL</div>
-    <div><b>M</b> LJUD AV/PÅ</div>
+    <div><b>K</b> LJUD AV/PÅ</div>
     <div><b>P</b> PIXELLÄGE</div>
     <div><b>ESC</b> PAUS</div>
   </div>
@@ -309,8 +336,10 @@ body.spider #tUp{display:flex;bottom:158px}
   <div id="inkFx"></div>
   <div id="wantedTag" class="hidden">★ POLISJAKT ★</div>
   <div id="depth" class="hidden"></div>
-  <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · V KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS</div>
+  <div id="help">W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · V KAMERA<br>H TUTA · 2 DYK · M KARTA · K LJUD · ESC PAUS</div>
   <div id="msg"></div>
+  <div id="mission" class="hidden"></div>
+  <div id="teamList"></div>
   <canvas id="minimap" width="200" height="200"></canvas>
   <canvas id="speedo" width="240" height="240"></canvas>
 </div>
@@ -331,6 +360,8 @@ body.spider #tUp{display:flex;bottom:158px}
   <div id="tShoot" class="tbtn">SKJUT<br>NÄT</div>
   <button id="tPause">II</button>
   <button id="tCam">CAM</button>
+  <button id="tMap">KARTA</button>
+  <div id="tHorn" class="tbtn">TUTA</div>
 </div>
 <div id="rotate"><div class="ph">📱</div>VRID MOBILEN<br>TILL LIGGANDE LÄGE</div>
 
@@ -338,6 +369,19 @@ body.spider #tUp{display:flex;bottom:158px}
 <div id="puPick" class="hidden">
   <div class="puTitle">VÄLJ UPPGRADERING</div>
   <div id="puCards"></div>
+</div>
+<div id="bigMap" class="hidden">
+  <div id="bigMapHdr">KARTA</div>
+  <canvas id="bigMapCv" width="1024" height="1024"></canvas>
+  <button class="btn" id="bigMapClose">STÄNG KARTAN</button>
+  <div id="bigMapHelp"><b>KLICKA</b> SÄTT VÄGPUNKT · <b>HÖGERKLICK</b> TA BORT · <b>HJUL</b> ZOOMA · <b>DRA</b> FLYTTA · <b>M / ESC</b> STÄNG</div>
+</div>
+<div id="rvAsk" class="hidden">
+  <div id="rvBox">
+    <div id="rvWho"></div>
+    <div id="rvTxt"></div>
+    <div id="rvBtns"><button class="btn" id="rvTeamBtn">1 · TEAM</button><button class="btn" id="rvFoeBtn">2 · FIENDER</button></div>
+  </div>
 </div>
 <div id="sPause" class="screen">
   <div class="big" style="color:var(--cyan)">PAUS</div>
@@ -372,5 +416,7 @@ body.spider #tUp{display:flex;bottom:158px}
 <script src="waves.js"></script>
 <script src="boss.js"></script>
 <script src="nuke.js"></script>
+<script src="map.js"></script>
+<script src="rivals.js"></script>
 </body>
 </html>

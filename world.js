@@ -147,7 +147,7 @@ function buildTerrain() {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.computeBoundingSphere();
-    scene.add(new THREE.Mesh(g, mat));
+    const tm = new THREE.Mesh(g, mat); tm.userData.noCast = true; scene.add(tm);
   }
 }
 
