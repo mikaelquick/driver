@@ -85,21 +85,73 @@ function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; LV.lvl = 1; LV.xp = 0; LV.pending = 0; $('puPick').classList.add('hidden');
   PU.gun = null; PU.weapon = null; PU.wrecks.length = 0;
-  for (const k of ['ufo', 'tank', 'spider']) document.body.classList.remove('has-' + k); resetForms(); resetShield();
+  resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
-  // a free first pick: one crown straight ahead of the start — just drive into it (or steer around it)
-  const p = player, cr = PU.crowns[0], fx = Math.sin(p.h), fz = Math.cos(p.h);
-  for (const d of [35, 28, 45, 22]) {
-    const x = p.x + fx * d, z = p.z + fz * d;
-    if (pushCircle(x, z, 2).hit) continue;
-    const g = groundH(x, z), y = x > WATER_X && g < -.6 ? 1.3 : g + 1.3;
-    Object.assign(cr, { x, y, z, under: false }); cr.m.position.set(x, y, z); cr.m.visible = true; cr.m.userData.beam.visible = true;
-    break;
-  }
+  // every transformation is unlocked from the start
+  for (const k of ['ufo', 'tank', 'spider']) { PU.lvl[k] = 1; document.body.classList.add('has-' + k); }
+  spawnWeaponCoins();
   for (const c of traffic) c.hp = 100;
 }
 
+// ---------------------------------------------------------------- weapon coins (start of the round)
+// two round coins lie ahead: drive over one to get that roof weapon
+PU.coins = [];
+function coinTexture(kind) {
+  const c = makeCanvas(256, 256), g = c.getContext('2d');
+  g.fillStyle = '#ffc81e'; g.beginPath(); g.arc(128, 128, 126, 0, 7); g.fill();
+  g.fillStyle = '#1a2030'; g.beginPath(); g.arc(128, 128, 108, 0, 7); g.fill();
+  const img = new Image(); img.src = weaponIcon(kind);
+  const t = texFrom(c, false, false);
+  img.onload = () => { g.save(); g.beginPath(); g.arc(128, 128, 104, 0, 7); g.clip(); g.drawImage(img, -62, 6, 380, 253); g.restore(); g.lineWidth = 10; g.strokeStyle = '#c8901a'; g.beginPath(); g.arc(128, 128, 112, 0, 7); g.stroke(); t.needsUpdate = true; };
+  return t;
+}
+function spawnWeaponCoins() {
+  for (const c of PU.coins) scene.remove(c.m);
+  PU.coins = [];
+  const p = player, fx = Math.sin(p.h), fz = Math.cos(p.h), rx = -fz, rz = fx;
+  ['gun', 'shot'].forEach((kind, i) => {
+    const s = i ? 1 : -1;
+    let x = p.x + fx * 30 + rx * 4 * s, z = p.z + fz * 30 + rz * 4 * s;
+    const g = groundH(x, z), y = (x > WATER_X && g < -.6 ? 0 : g) + 2.1;
+    const m = new THREE.Group(), spin = new THREE.Group();
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, .3, 28), new THREE.MeshLambertMaterial({ color: '#ffc81e', emissive: '#4a3000' }));
+    rim.rotation.x = Math.PI / 2; spin.add(rim);
+    const tex = coinTexture(kind), faceM = new THREE.MeshBasicMaterial({ map: tex, transparent: true });
+    for (const side of [1, -1]) { const f = new THREE.Mesh(new THREE.CircleGeometry(1.95, 28), faceM); f.position.z = side * .18; if (side < 0) f.rotation.y = Math.PI; spin.add(f); }
+    m.add(spin);
+    const beamG = new THREE.CylinderGeometry(.3, .8, 18, 8, 1, true); beamG.translate(0, 9, 0);
+    m.add(new THREE.Mesh(beamG, new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: .14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+    m.position.set(x, y, z); scene.add(m);
+    PU.coins.push({ kind, m, spin, x, y, z, ph: i * 1.5 });
+  });
+}
+function updateCoins(dt) {
+  if (!PU.coins.length) return;
+  const p = player, r = p.air ? 6 : 3.6;
+  for (const c of PU.coins) {
+    c.m.rotation.y = Math.atan2(p.x - c.x, p.z - c.z); c.spin.rotation.y = Math.sin(stats.time * 1.6 + c.ph) * .45; c.spin.position.y = Math.sin(stats.time * 2.4 + c.ph) * .25;
+    if (Math.hypot(c.x - p.x, c.y - (p.y + 1.2), c.z - p.z) < r) {
+      PU.weapon = c.kind; PU.lvl[c.kind] = 1; mountGun();
+      for (let k = 0; k < 18; k++) spawnSpark(c.x, c.y, c.z, 6);
+      if (AudioSys.ctx) AudioSys.powerUp(1.4);
+      showMsg(c.kind === 'shot' ? 'HAGELGEVÄR!' : 'KPIST!', 2, '#ffd84a');
+      for (const o of PU.coins) scene.remove(o.m);
+      PU.coins = [];
+      return;
+    }
+  }
+}
+// crowns and level-ups upgrade automatically (no menus): weapon first, then the shield
+function autoUpgrade() {
+  if (!PU.weapon) { PU.weapon = 'gun'; PU.lvl.gun = 1; mountGun(); showMsg('KPIST!', 2, '#ffd84a'); for (const o of PU.coins) scene.remove(o.m); PU.coins = []; return; }
+  const wl = PU.lvl[PU.weapon] || 1, sl = PU.lvl.shield || 0;
+  const name = PU.weapon === 'shot' ? 'HAGELGEVÄR' : 'KPIST';
+  if (wl < 5 && (sl >= 3 || wl <= sl + 1)) { PU.lvl[PU.weapon] = wl + 1; mountGun(); showMsg(`${name} NIVÅ ${wl + 1}!`, 2, '#ffd84a'); }
+  else if (sl < 3) { PU.lvl.shield = sl + 1; SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(sl ? `SKÖLD NIVÅ ${sl + 1}!` : 'SKÖLD!', 2, '#5ac8ff'); }
+  else { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
+  if (AudioSys.ctx) AudioSys.powerUp(1.2);
+}
 // ---------------------------------------------------------------- picker
 // card pictures for the roof weapons: render the real turret model sitting on a car roof
 const WICON = {};
@@ -337,7 +389,7 @@ function updatePuTracers(dt) {
 // ---------------------------------------------------------------- per-frame
 function updatePowerups(dt) {
   const p = player, T = stats.time;
-  if (LV.pending > 0 && !PU.choosing && (LV.delay -= dt) <= 0) { LV.pending--; LV.delay = .8; openChoice(); return; }
+  if (LV.pending > 0 && (LV.delay -= dt) <= 0) { LV.pending--; LV.delay = .8; autoUpgrade(); }
   { const xb = $('xpBar'); if (xb) { xb.style.width = (LV.xp / xpNeed() * 100) + '%'; $('lvlTxt').textContent = 'NIVÅ ' + LV.lvl; } }
   const pickR = p.air ? 6 : p.spider ? 4.5 : 4;
   for (const cr of PU.crowns) {
@@ -349,7 +401,7 @@ function updatePowerups(dt) {
       if (AudioSys.ctx) AudioSys.powerUp(1);
       placeCrown(cr, true);
       stats.crowns = (stats.crowns || 0) + 1;
-      openChoice();
+      autoUpgrade();
       return;
     }
   }
@@ -360,6 +412,7 @@ function updatePowerups(dt) {
     const near = PU.crowns.filter(c => Math.hypot(c.x - p.x, c.z - p.z) < 700).length;
     if (near < 5) { let far = null, fd = 0; for (const c of PU.crowns) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d > fd) { fd = d; far = c; } } if (far && fd > 900) placeCrown(far, true); }
   }
+  updateCoins(dt);
   updateGun(dt);
   updatePuTracers(dt);
   updateShield(dt);

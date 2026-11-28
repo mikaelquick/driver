@@ -900,7 +900,6 @@ function startWorld() {
   skidCount = 0; skidGeo.setDrawRange(0, 0);
   camYaw = player.h;
   camera.position.set(player.x, 4, player.z - 9);
-  setTimeout(() => { if (screen === 'play' && !PU.weapon) openChoice(true); }, 350); // pick a roof weapon to start with
 }
 
 function showMsg(t, d = 2.5, col = '#fff') { const m = $('msg'); m.textContent = t; m.style.color = col; msgT = d; }
