@@ -1,6 +1,6 @@
 'use strict';
 /* =====================================================================
-   SPIDER  —  a giant spider you pick like any other vehicle:
+   SPIDER  —  transformation upgrade: the vehicle turns into a giant spider:
    procedural 8-leg gait, wall & roof climbing, web swinging, web shots
    ===================================================================== */
 const SP_TIRE = { id: 'spider', name: '-', radius: .5, width: .3, grip: 1, top: 1, accel: 1 };
@@ -18,40 +18,16 @@ const SPD = {
 const _sv = new THREE.Vector3(), _sv2 = new THREE.Vector3(), _sv3 = new THREE.Vector3(), _sm = new THREE.Matrix4(), _sq = new THREE.Quaternion();
 const SP_Y = new THREE.Vector3(0, 1, 0);
 
-// ---------------------------------------------------------------- model
-function buildSpider(accent = '#c8651c') {
-  const root = new THREE.Group(), bodyG = new THREE.Group(); root.add(bodyG);
-  const P = [], G = [];
-  const sph = (r, sx, sy, sz, x, y, z, c, rx = 0) => { const g = new THREE.SphereGeometry(r, 9, 7); g.scale(sx, sy, sz); if (rx) g.rotateX(rx); g.translate(x, y, z); P.push({ g, c }); };
-  const B = (w, h, d, x, y, z, c, rx = 0, ry = 0) => boxPart(P, w, h, d, x, y, z, c, rx, ry);
-  const dark = '#24170f', darker = '#150d08', orange = accent;
-  sph(.62, 1, .62, 1.15, 0, .08, .42, dark);                       // cephalothorax
-  sph(1, 1.08, .86, 1.32, 0, .42, -1.42, darker, -.18);             // abdomen
-  B(.5, .08, .16, 0, 1.25, -1.12, '#d01818', 0, .5); B(.5, .08, .16, 0, 1.25, -1.12, '#d01818', 0, -.5); // hourglass
-  B(.4, .08, .14, 0, 1.2, -1.62, '#d01818', 0, .55); B(.4, .08, .14, 0, 1.2, -1.62, '#d01818', 0, -.55);
-  for (let i = 0; i < 4; i++) B(1.9 - i * .25, .05, .1, 0, 1.0 - i * .16, -2.1 - i * .18, orange, -.6 - i * .2); // stripes
-  const hr = mulberry32(7);
-  for (let i = 0; i < 40; i++) { // bristles
-    const a = hr() * 6.28, e = hr() * 1.3, x = Math.cos(a) * Math.cos(e) * 1.05, y = .42 + Math.sin(e) * .82, z = -1.42 + Math.sin(a) * Math.cos(e) * 1.3;
-    B(.05, .22, .05, x, y, z, hr() < .3 ? orange : '#3a2a1c', hr() - .5, hr() * 3);
-  }
-  B(.2, .42, .22, .14, -.18, 1.12, darker, .3); B(.2, .42, .22, -.14, -.18, 1.12, darker, .3); // chelicerae
-  B(.07, .25, .07, .14, -.46, 1.24, '#e6d2a0', .6); B(.07, .25, .07, -.14, -.46, 1.24, '#e6d2a0', .6);   // fangs
-  for (const s of [-1, 1]) { B(.12, .12, .62, s * .3, -.05, 1.25, dark, .5, s * .3); B(.11, .11, .45, s * .42, -.32, 1.48, orange, 1.1, s * .3); } // palps
-  B(.24, .18, .3, 0, .1, -2.75, '#3a2a1c', .5); // spinnerets
-  for (const [x, y, z, s] of [[.13, .38, .92, .13], [-.13, .38, .92, .13], [.3, .33, .85, .09], [-.3, .33, .85, .09], [.07, .5, .7, .07], [-.07, .5, .7, .07], [.36, .42, .62, .07], [-.36, .42, .62, .07]])
-    boxPart(G, s, s, s * .6, x, y, z, '#ff2a1a');
-  const body = new THREE.Mesh(merge(P), M.vc); bodyG.add(body);
-  bodyG.add(new THREE.Mesh(merge(G), M.glow));
-  // legs: femur + tibia stretched between joints each frame
-  const fp = []; boxPart(fp, .22, .22, 1, 0, 0, .5, dark); boxPart(fp, .26, .26, .1, 0, 0, .95, orange);
-  const tp = []; boxPart(tp, .16, .16, 1, 0, 0, .5, darker); boxPart(tp, .2, .2, .08, 0, 0, .05, orange); boxPart(tp, .09, .09, .14, 0, 0, .96, '#0a0604');
-  const fG = merge(fp), tG = merge(tp);
-  const legs = [];
+// ---------------------------------------------------------------- legs (the body is the morphed vehicle)
+function buildSpiderLegs(root, accent = '#c8651c') {
+  const dark = '#24170f', darker = '#150d08';
+  const fp = []; boxPart(fp, .22, .22, 1, 0, 0, .5, dark); boxPart(fp, .26, .26, .1, 0, 0, .95, accent);
+  const tp = []; boxPart(tp, .16, .16, 1, 0, 0, .5, darker); boxPart(tp, .2, .2, .08, 0, 0, .05, accent); boxPart(tp, .09, .09, .14, 0, 0, .96, '#0a0604');
+  const fG = merge(fp), tG = merge(tp), legs = [];
   for (const s of [-1, 1]) for (let k = 0; k < 4; k++) {
     const a = [.5, 1.12, 1.9, 2.5][k], R = [3.0, 2.6, 2.6, 3.0][k];
     const fem = new THREE.Mesh(fG, M.vc), tib = new THREE.Mesh(tG, M.vc);
-    fem.frustumCulled = tib.frustumCulled = false; root.add(fem); root.add(tib);
+    fem.frustumCulled = tib.frustumCulled = false; fem.visible = tib.visible = false; root.add(fem); root.add(tib);
     legs.push({
       s, k, fem, tib, grp: (k + (s > 0 ? 1 : 0)) % 2,
       hip: new THREE.Vector3(s * .42, .02, .7 - k * .27),
@@ -59,14 +35,9 @@ function buildSpider(accent = '#c8651c') {
       foot: new THREE.Vector3(), from: new THREE.Vector3(), to: new THREE.Vector3(), t: -1,
     });
   }
-  // web line (current swing rope)
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   const rope3 = new THREE.Line(rg, new THREE.LineBasicMaterial({ color: 0xffffff })); rope3.frustumCulled = false; rope3.visible = false; root.add(rope3);
-  const obj = { root, tilt: bodyG, body, wheels: [], L: 3.2, W: 2.6, axleY: 0, tire: SP_TIRE, xW: 1.3, zW: 1.6, lightbar: null, topY: 2.3, spider: true, legs, rope3 };
-  // standing pose (used by the showroom; the game re-poses every frame)
-  bodyG.position.set(0, SP_BH, 0); bodyG.updateMatrix();
-  for (const L of legs) { L.foot.copy(L.rest); L.foot.y = 0; spLegIK(L, bodyG.matrix, SP_Y); }
-  return obj;
+  return { legs, rope3 };
 }
 function initWebs() {
   if (SPD.strands) return;
@@ -123,23 +94,28 @@ function spInside(x, y, z) {
   return null;
 }
 
-// ---------------------------------------------------------------- start / reset
-function spiderPlayer(obj) {
-  return {
-    spider: true, air: null, obj, car: SP_CAR, tire: SP_TIRE, eng: SP_ENG, spec: { top: 12 }, baseSpec: { top: 12 },
-    x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, slip: 0, acc: 0, latAcc: 0, rpm: 0, gear: 1, load: 0,
-    damage: 0, susY: 0, susV: 0, pitch: 0, roll: 0, L: 3.2, W: 2.6, mode: 'player', mass: SP_CAR.mass, lastSurf: 'road',
-    skidL: [null, null], wmode: 'land', dive: false, wheelTilt: 0,
-  };
-}
-function spiderStart(p) {
+// ---------------------------------------------------------------- start / stop (spider transformation)
+function spiderOn(p, U) {
   initWebs();
-  const S = SPD;
-  S.obj = p.obj; S.legs = p.obj.legs; S.rope3 = p.obj.rope3;
-  p.x = CITY - LANE; p.z = CITY / 2 + 20; p.h = 0;
-  S.pos.set(p.x, spSupport(p.x, p.z, 0) + SP_BH, p.z); S.vel.set(0, 0, 0);
-  S.h = 0; S.spd = 0; S.mode = 'ground'; S.wall = null; S.snap = true; S.prevJump = S.prevWeb = S.prevShoot = true; S.lvx = S.lvz = 0;
-  p.y = S.pos.y - SP_BH;
+  const S = SPD, o = p.obj;
+  S.obj = o; S.legs = U.legs; S.rope3 = U.rope3;
+  const floor = spSupport(p.x, p.z, p.y + .5);
+  S.pos.set(p.x, Math.max(p.y, floor) + SP_BH, p.z); S.vel.set(p.vx || 0, p.vy || 0, p.vz || 0);
+  S.h = p.h; S.spd = 0; S.mode = p.y - floor > 1.5 ? 'air' : 'ground'; S.wall = null; S.snap = true;
+  S.prevJump = S.prevWeb = S.prevShoot = true; S.lvx = p.vx = 0; S.lvz = p.vz = 0;
+  o.root.position.set(0, 0, 0); o.root.rotation.set(0, 0, 0);
+  for (const L of U.legs) L.fem.visible = L.tib.visible = true;
+  p.spider = true; p.L = 3.2; p.W = 2.6; p.mass = .5;
+  document.body.classList.add('spider'); document.body.classList.remove('flying'); $('tUp').textContent = 'HOPP';
+}
+function spiderOff(p, U) {
+  const o = p.obj;
+  p.spider = false;
+  for (const L of U.legs) L.fem.visible = L.tib.visible = false;
+  U.rope3.visible = false;
+  p.y = SPD.pos.y - SP_BH; p.vx = p.vz = 0;
+  o.tilt.position.set(0, 0, 0); o.tilt.quaternion.identity();
+  document.body.classList.remove('spider'); $('tUp').textContent = 'UPP';
 }
 function spiderReset() {
   if (SPD.strands) { SPD.strandN = 0; SPD.strandI = 0; SPD.strands.geometry.setDrawRange(0, 0); }

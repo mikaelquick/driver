@@ -9,7 +9,6 @@ const CARS = [
   { id: 'muscle', name: 'STALLION GT', desc: 'Amerikansk muskelbil med racingränder och luftintag. Brutal dragkraft.', mass: 1.1, grip: 0.95, handling: 1.0, durability: 1.1 },
   { id: 'sport', name: 'VECTRA 88', desc: 'Låg kilformad sportbil med vinge. Knivskarp styrning men ömtålig.', mass: 0.9, grip: 1.15, handling: 1.18, durability: 0.8 },
   { id: 'heli', air: 'heli', name: 'SKY RANGER', desc: 'Helikopter. SPACE stiger, SHIFT sjunker, W/S framåt/bakåt och A/D svänger. Landa var du vill.', mass: 1, grip: 1, handling: 1, durability: 1.0, top: 200, acc: .7, man: .95 },
-  { id: 'spider', spider: true, name: 'JÄTTESPINDEL', desc: 'En gigantisk spindel. Klättrar på väggar och tak, svingar sig i nät med SPACE, hoppar med SHIFT och skjuter nät på bilar med G.', mass: .5, grip: 1, handling: 1, durability: 1.6, top: 200, acc: .85, man: 1 },
   { id: 'seaplane', air: 'plane', name: 'PELICAN SJÖFLYG', desc: 'Sjöflygplan som startar från vattnet. Gasa över 100 km/h och håll SPACE för att lyfta.', mass: 1, grip: 1, handling: 1, durability: 0.9, top: 300, acc: .55, man: .62 },
 ];
 const TIRES = [
@@ -866,11 +865,11 @@ function startGame() {
   spiderReset();
   if (player) scene.remove(player.obj.root);
   const car = CARS[sel.car], air = car.air || null, tire = air ? AIR_TIRE : TIRES[sel.tire], eng = air ? AIR_ENG : ENGINES[sel.eng];
-  if (car.spider) return startSpider(car);
   const obj = air ? buildAircraft(air, sel.colors[sel.col]) : buildCar(car.id, tire, sel.colors[sel.col]);
   if (!air) obj.topY = obj.body.position.y + bodyParts(car.id, '#fff').roof + .1;
   scene.add(obj.root);
   player = { air, obj, car, tire, eng, spec: playerSpec(), x: CITY - LANE, z: CITY / 2 + 20, h: 0, vx: 0, vz: 0, yaw: 0, steer: 0, vf: 0, slip: 0, acc: 0, latAcc: 0, rpm: eng.idle, gear: 1, load: 0, damage: 0, susY: 0, susV: 0, pitch: 0, roll: 0, L: obj.L, W: obj.W, mode: 'player', mass: car.mass * (tire.id === 'monster' ? 2.2 : 1), lastSurf: 'road', skidL: [null, null] };
+  player.color = sel.colors[sel.col];
   player.baseSpec = { ...player.spec }; player.y = 0; player.wmode = 'land'; player.dive = false; player.wheelTilt = 0; player.tP = 0; player.tR = 0;
   obj.root.rotation.order = 'YXZ';
   if (air) airStart(player);
@@ -881,18 +880,6 @@ function startGame() {
   showHelp(air === 'heli' ? 'W/S FRAMÅT & BAKÅT · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK<br>C KAMERA · M LJUD · ESC PAUS' : air ? 'W/S GAS UPP/NER · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK · LYFT ÖVER 100 KM/H<br>C KAMERA · M LJUD · ESC PAUS' : 'W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS');
   setScreen('play');
   showMsg(air === 'heli' ? 'HÅLL SPACE FÖR ATT LYFTA!' : air ? 'GASA MED W – LYFT MED SPACE!' : 'KÖR!', 2, '#ffe14a');
-}
-function startSpider(car) {
-  const obj = buildSpider(sel.colors[sel.col]);
-  scene.add(obj.root);
-  player = spiderPlayer(obj);
-  spiderStart(player);
-  startWorld();
-  if (engineSnd) engineSnd.stop();
-  engineSnd = null;
-  showHelp('W/S GÅ · A/D SVÄNG · SHIFT HOPPA<br>GÅ IN I EN VÄGG = KLÄTTRA<br>HÅLL SPACE / MUSKNAPP = NÄTSVING · G = NÄT PÅ BIL<br>C KAMERA · M LJUD · ESC PAUS');
-  setScreen('play');
-  showMsg('KRYP!', 2, '#ff3b3b');
 }
 function showHelp(h) { $('help').innerHTML = h; $('help').style.opacity = 1; clearTimeout(showHelp.t); showHelp.t = setTimeout(() => { $('help').style.opacity = 0; }, 7000); }
 function startWorld() {
@@ -939,7 +926,7 @@ function update(dt) {
     up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.down),
     web: !!(keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
   };
-  if (p.spider && !p.form) { // spider: SPACE swings on the web, SHIFT jumps
+  if (p.spider) { // spider: SPACE swings on the web, SHIFT jumps
     inp.web = !!(keys.Space || keys.Mouse0 || touch.web);
     inp.up = !!(keys.ShiftLeft || keys.ShiftRight || touch.up);
   }
@@ -1221,9 +1208,9 @@ function updateAIVisual(c, dt) {
 const _look = new THREE.Vector3(), _cp = new THREE.Vector3();
 function updateCamera(dt) {
   const p = player, ride = p.air ? 0 : p.obj.axleY - .36;
-  if (!p.spider || p.form) camYaw += angDiff(camYaw, p.h) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
+  if (!p.spider) camYaw += angDiff(camYaw, p.h) * Math.min(1, dt * (camMode === 2 ? 20 : 4.5));
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
-  if (p.spider && !p.form) spiderCamera(dt, _look);
+  if (p.spider) spiderCamera(dt, _look);
   else if (camMode === 2 && (p.air || isUfo(p))) {
     const up = p.air === 'heli' ? 1.9 : 3.2, fw = p.air === 'heli' ? 1.4 : 1.6;
     camera.position.set(p.x + Math.sin(p.h) * fw, p.y + up, p.z + Math.cos(p.h) * fw);
@@ -1391,9 +1378,8 @@ function updatePreview() {
   if (show.car) show.table.remove(show.car.root);
   if (!sel.colors.length) rerollColors();
   const cv = CARS[sel.car];
-  show.car = cv.spider ? buildSpider(sel.colors[sel.col]) : cv.air ? buildAircraft(cv.air, sel.colors[sel.col]) : buildCar(cv.id, TIRES[sel.tire], sel.colors[sel.col]);
+  show.car = cv.air ? buildAircraft(cv.air, sel.colors[sel.col]) : buildCar(cv.id, TIRES[sel.tire], sel.colors[sel.col]);
   if (cv.air) show.car.root.scale.setScalar(cv.air === 'plane' ? .6 : .8);
-  if (cv.spider) show.car.root.scale.setScalar(.72);
   show.car.root.position.y = .25;
   show.table.add(show.car.root);
 }
@@ -1432,7 +1418,7 @@ function rerollColors() {
   sel.colors = [0, 1, 2].map(i => '#' + new THREE.Color().setHSL((h0 + i / 3 + rand(-.06, .06) + 1) % 1, rand(.6, .95), rand(.38, .58)).getHexString());
 }
 function statRows(car, tire, eng) {
-  if (car.air || car.spider) { const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`; return row('TOPPFART', car.top / 300, car.top + ' KM/H') + row('ACCELERATION', car.acc, Math.round(car.acc * 100) + '%') + row('MANÖVRERING', car.man, Math.round(car.man * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%'); }
+  if (car.air) { const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`; return row('TOPPFART', car.top / 300, car.top + ' KM/H') + row('ACCELERATION', car.acc, Math.round(car.acc * 100) + '%') + row('MANÖVRERING', car.man, Math.round(car.man * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%'); }
   const top = Math.round(eng.top * tire.top), acc = eng.accel * tire.accel / car.mass, grip = car.grip * tire.grip;
   const row = (n, f, v) => `<span>${n}</span><div class="sb"><i style="width:${clamp(f, 0, 1) * 100}%"></i></div><span class="sv">${v}</span>`;
   return row('TOPPFART', top / 270, top + ' KM/H') + row('ACCELERATION', acc / 25, eng.hp + ' HK') + row('GREPP', grip / 1.15, Math.round(grip * 100) + '%') + row('TÅLIGHET', car.durability / 1.4, Math.round(car.durability * 70) + '%');
@@ -1445,10 +1431,10 @@ function refreshSelect() {
 }
 function refreshGarage() {
   const c = CARS[sel.car];
-  const noParts = !!(c.air || c.spider);
+  const noParts = !!c.air;
   document.querySelectorAll('.grow[data-row="0"],.grow[data-row="1"]').forEach(r => r.classList.toggle('hidden', noParts));
   if (noParts) gRow = 2;
-  document.querySelector('#sGarage .hdr').textContent = c.spider ? 'SPINDELBOET' : c.air ? 'HANGAREN' : 'GARAGET';
+  document.querySelector('#sGarage .hdr').textContent = c.air ? 'HANGAREN' : 'GARAGET';
   $('gCarName').textContent = c.name;
   $('optTire').innerHTML = TIRES.map((t, i) => `<button class="opt ${i === sel.tire ? 'on' : ''}" data-tire="${i}">${t.name}<small>${t.desc}</small></button>`).join('');
   $('optEng').innerHTML = ENGINES.map((e, i) => `<button class="opt ${i === sel.eng ? 'on' : ''}" data-eng="${i}">${e.name}<small>${e.desc} · ${e.top} KM/H</small></button>`).join('');
@@ -1509,8 +1495,8 @@ addEventListener('keydown', e => {
       if (e.code === 'Escape' || e.code === 'Backspace') doAct('back');
       break;
     case 'garage':
-      if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !CARS[sel.car].air && !CARS[sel.car].spider) { gRow = (gRow + 2) % 3; refreshGarage(); }
-      if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !CARS[sel.car].air && !CARS[sel.car].spider) { gRow = (gRow + 1) % 3; refreshGarage(); }
+      if ((e.code === 'ArrowUp' || e.code === 'KeyW') && !CARS[sel.car].air) { gRow = (gRow + 2) % 3; refreshGarage(); }
+      if ((e.code === 'ArrowDown' || e.code === 'KeyS') && !CARS[sel.car].air) { gRow = (gRow + 1) % 3; refreshGarage(); }
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') garageChange(-1);
       if (e.code === 'ArrowRight' || e.code === 'KeyD') garageChange(1);
       if (e.code === 'KeyR') { rerollColors(); refreshGarage(); }

@@ -14,6 +14,8 @@ const POWERS = [
     desc: l => l === 0 ? 'En genomskinlig blå sköld runt fordonet som tar emot skada och laddas upp igen när du inte blir träffad.' : `Starkare sköld som laddas snabbare. (NIVÅ ${l + 1})` },
   { id: 'tank', form: true, name: 'TANK', icon: 'tank', max: 1,
     desc: () => 'Tryck F så formar sig ditt fordon om till en stor stridsvagn – i samma färger. Kör över bilar och skjut med SPACE. F igen för att förvandlas tillbaka.' },
+  { id: 'spider', form: true, name: 'SPINDEL', icon: 'spider', max: 1,
+    desc: () => 'Tryck F så blir ditt fordon en jättespindel i samma färger. Klättra på väggar, svinga i nät med SPACE, hoppa med SHIFT. F igen för att bli fordon.' },
   { id: 'ufo', form: true, name: 'RYMDSKEPP', icon: 'ufo', max: 1,
     desc: () => 'Tryck F så formar sig ditt fordon om till ett flygande tefat med glaskupol – i samma färger. F igen för att förvandlas tillbaka.' },
 ];
@@ -77,6 +79,15 @@ function resetPowerups() {
   document.body.classList.remove('hasUfo'); PU.form = null; resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
+  // a free first pick: one crown straight ahead of the start — just drive into it (or steer around it)
+  const p = player, cr = PU.crowns[0], fx = Math.sin(p.h), fz = Math.cos(p.h);
+  for (const d of [35, 28, 45, 22]) {
+    const x = p.x + fx * d, z = p.z + fz * d;
+    if (pushCircle(x, z, 2).hit) continue;
+    const g = groundH(x, z), y = x > WATER_X && g < -.6 ? 1.3 : g + 1.3;
+    Object.assign(cr, { x, y, z, under: false }); cr.m.position.set(x, y, z); cr.m.visible = true; cr.m.userData.beam.visible = true;
+    break;
+  }
   for (const c of traffic) c.hp = 100;
 }
 
