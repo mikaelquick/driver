@@ -656,7 +656,7 @@ const AudioSys = {
         o1.frequency.setTargetAtTime(f, t, .03); o2.frequency.setTargetAtTime(f * .5, t, .03); o3.frequency.setTargetAtTime(f * 1.007, t, .03);
         lfo.frequency.setTargetAtTime(rpm / 60, t, .03);
         filt.frequency.setTargetAtTime(260 + load * 1400 + rpm * .22, t, .05);
-        out.gain.setTargetAtTime(vol * (.2 + load * .2), t, .05);
+        out.gain.setTargetAtTime(vol * .55 * (.2 + load * .2), t, .05); // all engines a bit quieter
         ng.gain.setTargetAtTime(.15 + load * .35, t, .05);
       },
       setVol(v) { out.gain.setTargetAtTime(v, c.currentTime, .05); },
@@ -1249,7 +1249,7 @@ function updateCamera(dt) {
 function updateAudio(dt, inp) {
   if (!AudioSys.ctx) return;
   const p = player;
-  if (engineSnd) { if (p.form) engineSnd.setVol(0); else engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load); }
+  if (engineSnd) { if (p.form && !(isTank(p) && !p.air)) engineSnd.setVol(0); else engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load); } // a car-tank keeps its own engine sound
   const t = AudioSys.ctx.currentTime;
   AudioSys.scrG.gain.setTargetAtTime(p.skidding && surfaceAt(p.x, p.z) !== 'sand' ? clamp(.08 + p.slip * .03, 0, .32) : 0, t, .04);
   let nd = 1e9, nc = null;

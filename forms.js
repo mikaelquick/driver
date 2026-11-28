@@ -174,7 +174,7 @@ function formUI(kind) {
 function formSound(kind) {
   if (!AudioSys.ctx) return;
   if (kind === 'ufo' && !PU.ufoSnd) PU.ufoSnd = AudioSys.makeUfo();
-  if (kind === 'tank' && !PU.tankSnd) PU.tankSnd = AudioSys.makeEngine(8, 1.3);
+  if (kind === 'tank' && player.air && !PU.tankSnd) PU.tankSnd = AudioSys.makeEngine(8, 1);   // cars use their own engine sound
   if (kind !== 'ufo' && PU.ufoSnd) PU.ufoSnd.setVol(0);
   if (kind !== 'tank' && PU.tankSnd) PU.tankSnd.setVol(0);
 }
@@ -272,7 +272,13 @@ function updateForm(p, inp, dt) {
   else updateUfo(p, inp, dt);
   p.x = clamp(p.x, WX0 + 4, WATER_X + 676); p.z = clamp(p.z, WZ0 + 4, WZ1 - 4);
   if (u.kind === 'ufo' || (u.kind === 'spider' && u.st !== 'on')) { p.vf = Math.hypot(p.vx, p.vz); p.wmode = u.kind === 'ufo' ? (p.y < -.8 && p.x > WATER_X ? 'under' : 'air') : 'land'; p.rpm = 900 + p.vf * 60; }
-  else { p.wmode = p.y - floor > 1.2 ? 'air' : 'land'; p.rpm = 900 + Math.abs(p.vf) * 160; }
+  else { // tank: same engine model as the cars — low gear, rpm follows speed, load follows the throttle
+    p.wmode = p.y - floor > 1.2 ? 'air' : 'land';
+    const idle = p.eng.idle || 900, red = p.eng.red || 6000;
+    p.rpm += (idle + Math.min(1, Math.abs(p.vf) / 17) * (red - idle) * .6 - p.rpm) * Math.min(1, dt * 6);
+    p.load += ((inp.thr || inp.brk ? .9 : .12) - p.load) * Math.min(1, dt * 6);
+    return;
+  }
   p.load = 0;
 }
 function updateUfo(p, inp, dt) {
@@ -431,7 +437,7 @@ function updateFormVisual(p, dt) {
     U.barrel.position.z = U.S.tz + U.S.TL * .4 - U.kick * .5;
     U.flash.visible = U.kick > .75; U.flash.rotation.z = rand(0, 3);
     if (Math.abs(p.vf) > 3 && p.wmode === 'land' && Math.random() < dt * 14) emitSmoke(p.x - fx * p.L * .5, p.y + .3, p.z - fz * p.L * .5, false);
-    if (PU.tankSnd) PU.tankSnd.update(900 + Math.abs(p.vf) * 140, Math.min(1, .3 + Math.abs(p.vf) / 17) * e);
+    if (PU.tankSnd && p.air) PU.tankSnd.update(p.rpm, p.load);
   } else {
     const fx = Math.sin(p.h), fz = Math.cos(p.h), fsp = p.vx * fx + p.vz * fz, lsp = p.vx * -fz + p.vz * fx;
     u.lean = (u.lean || 0) + (clamp(fsp / 75, -1, 1) * .22 - (u.lean || 0)) * Math.min(1, dt * 3);
