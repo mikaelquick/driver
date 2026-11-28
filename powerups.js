@@ -15,7 +15,9 @@ function addXP(n) {
 
 // upgrade catalogue — more can be added later, the picker shows up to 3
 const POWERS = [
-  { id: 'gun', name: 'KULSPRUTA', icon: 'gun', max: 5,
+  { id: 'shot', weapon: true, name: 'HAGELGEVÄR', icon: 'shot', max: 5,
+    desc: l => l === 0 ? 'Hagelgevär på taket. Kort räckvidd men en svärm av hagel som slår hårt på nära håll.' : `Snabbare omladdning, fler hagel och mer skada. (NIVÅ ${l + 1})` },
+  { id: 'gun', weapon: true, name: 'KULSPRUTA', icon: 'gun', max: 5,
     desc: l => l === 0 ? 'Monteras på taket. Skjuter automatiskt på poliser som jagar dig – men bara när den ser dem.' : `Snabbare eld, längre räckvidd och mer skada. (NIVÅ ${l + 1})` },
   { id: 'shield', name: 'SKÖLD', icon: 'shield', max: 3,
     desc: l => l === 0 ? 'En genomskinlig blå sköld runt fordonet som tar emot skada och laddas upp igen när du inte blir träffad.' : `Starkare sköld som laddas snabbare. (NIVÅ ${l + 1})` },
@@ -82,7 +84,7 @@ function placeCrown(cr, near) {
 function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; LV.lvl = 1; LV.xp = 0; LV.pending = 0; $('puPick').classList.add('hidden');
-  PU.gun = null; PU.wrecks.length = 0;
+  PU.gun = null; PU.weapon = null; PU.wrecks.length = 0;
   for (const k of ['ufo', 'tank', 'spider']) document.body.classList.remove('has-' + k); resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
@@ -99,14 +101,33 @@ function resetPowerups() {
 }
 
 // ---------------------------------------------------------------- picker
-function openChoice() {
-  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max);
+// card pictures for the roof weapons: render the real turret model sitting on a car roof
+const WICON = {};
+function weaponIcon(kind) {
+  if (WICON[kind]) return WICON[kind];
+  if (!WICON.r) { WICON.c = document.createElement('canvas'); WICON.c.width = 240; WICON.c.height = 160; WICON.r = new THREE.WebGLRenderer({ canvas: WICON.c, antialias: false, alpha: true, preserveDrawingBuffer: true }); }
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1.5, .1, 50);
+  sc.add(new THREE.AmbientLight('#ffffff', .55)); const dl = new THREE.DirectionalLight('#fff4e0', .9); dl.position.set(3, 5, 4); sc.add(dl);
+  const T = buildTurret(kind === 'shot');
+  const R = []; boxPart(R, 1.6, .2, 1.5, 0, -.1, -.1, '#c03040'); boxPart(R, 1.45, .06, 1.35, 0, .02, -.1, '#1a1a20');   // a slice of car roof
+  T.root.add(new THREE.Mesh(merge(R), M.vc));
+  T.yaw.rotation.y = -.75; T.pitch.rotation.x = -.1; sc.add(T.root);
+  cam.position.set(1.9, 1.45, 2.3); cam.lookAt(.15, .72, .45);
+  WICON.r.setClearColor(0x000000, 0); WICON.r.render(sc, cam);
+  WICON[kind] = WICON.c.toDataURL();
+  return WICON[kind];
+}
+function openChoice(starter = false) {
+  const avail = starter ? POWERS.filter(pw => pw.weapon) : POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max && !(pw.weapon && PU.weapon && pw.id !== PU.weapon));
   if (!avail.length) { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
-  const opts = avail.sort(() => Math.random() - .5).slice(0, 3);
+  const opts = starter ? avail : avail.sort(() => Math.random() - .5).slice(0, 3);
   PU.opts = opts; PU.sel = 0; PU.choosing = true;
+  $('puPick').classList.toggle('starter', starter);
   $('puCards').innerHTML = opts.map((pw, i) => {
     const l = PU.lvl[pw.id] || 0;
-    return `<button class="puCard ${i === 0 ? 'on' : ''}" data-i="${i}"><div class="puIcon pu-${pw.icon}"><i></i><b></b></div><div class="puName">${pw.name}</div><div class="puLvl">${l ? 'NIVÅ ' + (l + 1) : 'NY!'}</div><div class="puDesc">${pw.desc(l)}</div><div class="puKey">${IS_MOBILE ? 'TRYCK' : '[' + (i + 1) + ']'}</div></button>`;
+    const icon = pw.weapon ? `<img class="puImg" src="${weaponIcon(pw.id)}">` : `<div class="puIcon pu-${pw.icon}"><i></i><b></b></div>`;
+    if (starter) return `<button class="puCard ${i === 0 ? 'on' : ''}" data-i="${i}">${icon}</button>`;
+    return `<button class="puCard ${i === 0 ? 'on' : ''}" data-i="${i}">${icon}<div class="puName">${pw.name}</div><div class="puLvl">${l ? 'NIVÅ ' + (l + 1) : 'NY!'}</div><div class="puDesc">${pw.desc(l)}</div><div class="puKey">${IS_MOBILE ? 'TRYCK' : '[' + (i + 1) + ']'}</div></button>`;
   }).join('');
   $('puPick').classList.remove('hidden');
   for (const k in keys) keys[k] = false;
@@ -121,7 +142,7 @@ function choosePower(i) {
   PU.choosing = false; $('puPick').classList.add('hidden');
   if (pw.id === 'shield') { SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(l === 1 ? 'SKÖLD AKTIVERAD!' : `SKÖLD NIVÅ ${l}!`, 2.2, '#5ac8ff'); }
   if (pw.form) { document.body.classList.add('has-' + pw.id); showMsg((IS_MOBILE ? 'TRYCK ' + { ufo: 'UFO', tank: 'TANK', spider: 'SPINDEL' }[pw.id] : 'TRYCK ' + FORM_KEYS[pw.id]) + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
-  if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
+  if (pw.weapon) { PU.weapon = pw.id; mountGun(); showMsg(l === 1 ? pw.name + ' MONTERAT!' : `${pw.name} NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
   last = performance.now();
 }
@@ -143,10 +164,7 @@ function gunMount(p) {
   if (p.air === 'plane') return [o.tilt, 0, 3.15, -2.3, 1];
   return [o.tilt, 0, (o.topY || 1.5) - .05, -.15, 1.3];
 }
-function mountGun() {
-  const p = player;
-  if (PU.gun && PU.gun.owner === p) { PU.gun.lvlBand.scale.x = 1 + PU.lvl.gun * .25; return; }
-  const [parent, x, y, z, s] = gunMount(p);
+function buildTurret(shot) {
   const root = new THREE.Group(), yaw = new THREE.Group(), pitch = new THREE.Group();
   const B = [], dark = '#2a2c30', steel = '#55595f';
   boxPart(B, .7, .14, .7, 0, .07, 0, dark);
@@ -154,10 +172,18 @@ function mountGun() {
   const Y = []; boxPart(Y, .16, .5, .16, 0, .35, 0, steel); boxPart(Y, .5, .12, .3, 0, .62, 0, dark);
   yaw.add(new THREE.Mesh(merge(Y), M.vc)); yaw.position.y = 0;
   const Pp = [];
-  boxPart(Pp, .34, .3, .7, 0, 0, .05, dark); boxPart(Pp, .2, .22, .3, .27, -.02, -.05, '#4a5a2a');  // receiver + ammo box
-  boxPart(Pp, .08, .08, 1.15, -.07, .02, .85, '#18191b'); boxPart(Pp, .08, .08, 1.15, .07, .02, .85, '#18191b'); // twin barrels
-  boxPart(Pp, .26, .14, .1, 0, .02, 1.4, steel); boxPart(Pp, .04, .2, .04, 0, .22, .3, steel);
-  boxPart(Pp, .5, .32, .04, 0, .12, .45, '#3a3c40');                                                // shield
+  if (shot) { // double-barrel shotgun with a wooden stock and pump
+    boxPart(Pp, .3, .26, .55, 0, 0, -.05, dark); boxPart(Pp, .2, .24, .6, 0, -.04, -.55, '#7a4a22', .12);
+    const b1 = new THREE.CylinderGeometry(.09, .09, 1.25, 8); b1.rotateX(Math.PI / 2); b1.translate(-.09, .05, .82); Pp.push({ g: b1, c: '#1a1b1d' });
+    const b2 = new THREE.CylinderGeometry(.09, .09, 1.25, 8); b2.rotateX(Math.PI / 2); b2.translate(.09, .05, .82); Pp.push({ g: b2, c: '#1a1b1d' });
+    boxPart(Pp, .3, .16, .4, 0, -.1, .55, '#8a5a2a'); boxPart(Pp, .34, .06, .06, 0, .16, 1.4, steel);
+    for (let i = 0; i < 4; i++) boxPart(Pp, .07, .07, .16, .2, -.05, -.25 + i * .1, '#c03020');          // shells on the side
+  } else {
+    boxPart(Pp, .34, .3, .7, 0, 0, .05, dark); boxPart(Pp, .2, .22, .3, .27, -.02, -.05, '#4a5a2a');  // receiver + ammo box
+    boxPart(Pp, .08, .08, 1.15, -.07, .02, .85, '#18191b'); boxPart(Pp, .08, .08, 1.15, .07, .02, .85, '#18191b'); // twin barrels
+    boxPart(Pp, .26, .14, .1, 0, .02, 1.4, steel); boxPart(Pp, .04, .2, .04, 0, .22, .3, steel);
+    boxPart(Pp, .5, .32, .04, 0, .12, .45, '#3a3c40');                                                // shield
+  }
   pitch.add(new THREE.Mesh(merge(Pp), M.vc)); pitch.position.y = .78;
   const band = new THREE.Mesh(new THREE.BoxGeometry(.36, .05, .1), new THREE.MeshBasicMaterial({ color: '#ffd84a' })); band.position.set(0, .17, -.15); pitch.add(band);
   const flash = new THREE.Mesh(new THREE.BoxGeometry(.5, .5, .5), new THREE.MeshBasicMaterial({ color: '#fff0a0', transparent: true, opacity: .9 }));
@@ -165,12 +191,27 @@ function mountGun() {
   const tip = new THREE.Object3D(); tip.position.set(0, .02, 1.5); pitch.add(tip);
   yaw.add(pitch); root.add(yaw);
   for (const m of [base, ...yaw.children]) if (m.isMesh) m.userData.noHit = true;
+  return { root, yaw, pitch, flash, tip, band };
+}
+const wLvl = () => PU.lvl[PU.weapon] || 1;
+function mountGun() {
+  const p = player;
+  if (!PU.weapon) PU.weapon = 'gun';
+  if (PU.gun && PU.gun.owner === p && PU.gun.kind === PU.weapon) { PU.gun.lvlBand.scale.x = 1 + wLvl() * .25; return; }
+  if (PU.gun) PU.gun.root.parent && PU.gun.root.parent.remove(PU.gun.root);
+  const shot = PU.weapon === 'shot';
+  const [parent, x, y, z, s] = gunMount(p);
+  const { root, yaw, pitch, flash, tip, band } = buildTurret(shot);
   root.position.set(x, y, z); root.scale.setScalar(s); parent.add(root);
-  PU.gun = { owner: p, root, yaw, pitch, flash, tip, cd: 0, target: null, scanT: 0, idleT: 0, lvlBand: band, burst: 0 };
-  band.scale.x = 1 + PU.lvl.gun * .25;
+  PU.gun = { owner: p, kind: PU.weapon, root, yaw, pitch, flash, tip, cd: 0, target: null, scanT: 0, idleT: 0, lvlBand: band, burst: 0 };
+  band.scale.x = 1 + wLvl() * .25;
 }
 const _pw = new THREE.Vector3(), _pl = new THREE.Vector3(), _pq = new THREE.Quaternion(), _pz = new THREE.Vector3(0, 0, 1), _pm = new THREE.Matrix4(), _ps = new THREE.Vector3(1, 1, 1);
-function gunStats() { const l = PU.lvl.gun || 1; return { range: 70 + l * 12, rate: .13 / (1 + (l - 1) * .35), dmg: 8 + l * 3, acc: .68 + l * .05 }; }
+function gunStats() {
+  const l = wLvl();
+  if (PU.weapon === 'shot') return { shot: true, range: 42 + l * 6, rate: .95 / (1 + (l - 1) * .22), dmg: 9 + l * 3, pellets: 6 + l, acc: .85 };
+  return { range: 70 + l * 12, rate: .13 / (1 + (l - 1) * .35), dmg: 8 + l * 3, acc: .68 + l * .05 };
+}
 function clearShot(ax, ay, az, bx, by, bz) {
   const d = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(d / 2.5);
   for (let i = 1; i < n; i++) {
@@ -183,6 +224,7 @@ function clearShot(ax, ay, az, bx, by, bz) {
 function targetPos(t, out) {
   if (t === PH) return out.set(PH.x, PH.y + 1.2, PH.z);
   if (t.hippo) return out.set(t.x, t.y + 1.3 * t.s, t.z);
+  if (t.mutant) return out.set(t.x, t.y + 1.6 * t.s, t.z);
   if (t.seaFoe) return out.set(t.x, t.y + (t === SEA.boss ? 0 : .4), t.z);
   return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
 }
@@ -193,6 +235,7 @@ function findTarget(G, st) {
   const cand = traffic.filter(c => c.mode === 'chase');
   if (PH.st === 'chase') cand.push(PH);
   for (const f of seaTargets(p.x, p.z, st.range)) cand.push(f);
+  { const ms = mutantTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, ms.length); i++) cand.push(ms[i]); }
   { const hs = hippoTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, hs.length); i++) cand.push(hs[i]); }
   for (const c of cand) {
     targetPos(c, _pl);
@@ -212,6 +255,7 @@ function updateGun(dt) {
     G.target = wreckT > 0 ? null : findTarget(G, st);
   }
   if (G.target && G.target.seaFoe) { if (G.target === SEA.boss ? G.target.st !== 'fight' : (G.target.st !== 'patrol' && G.target.st !== 'hunt')) G.target = null; }
+  else if (G.target && G.target.mutant) { if (G.target.st !== 'roam' && G.target.st !== 'chase') G.target = null; }
   else if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
   else if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
   if (G.target === PH && PH.st !== 'chase') G.target = null;
@@ -224,27 +268,32 @@ function updateGun(dt) {
   }
   // aim (lead the target a little)
   const t = G.target; targetPos(t, _pl);
-  const tvx = t === PH ? PH.vx : t.hippo ? Math.sin(t.h) * 10 : (t.vx || 0), tvz = t === PH ? PH.vz : t.hippo ? Math.cos(t.h) * 10 : (t.vz || 0);
+  const tvx = t === PH ? PH.vx : (t.hippo || t.mutant) ? Math.sin(t.h) * 9 : (t.vx || 0), tvz = t === PH ? PH.vz : (t.hippo || t.mutant) ? Math.cos(t.h) * 9 : (t.vz || 0);
   G.tip.getWorldPosition(_pw);
   const tt = _pl.distanceTo(_pw) / 260; _pl.x += tvx * tt; _pl.z += tvz * tt;
   const local = G.root.worldToLocal(_pl.clone());
   const wantYaw = Math.atan2(local.x, local.z), hd = Math.hypot(local.x, local.z), wantPitch = -Math.atan2(local.y - .78, hd);
   G.yaw.rotation.y += angDiff(G.yaw.rotation.y, wantYaw) * Math.min(1, dt * 12);
   G.pitch.rotation.x += (clamp(wantPitch, -.9, .5) - G.pitch.rotation.x) * Math.min(1, dt * 12);
+  if (G.kick) { G.kick = Math.max(0, G.kick - dt * 4); G.pitch.rotation.x -= G.kick * .35; }
   const aimed = Math.abs(angDiff(G.yaw.rotation.y, wantYaw)) < .2;
   G.cd -= dt;
   if (aimed && G.cd <= 0) {
     G.cd = st.rate; G.flash.visible = true; G.flash.rotation.z = rand(0, 3);
-    const hit = Math.random() < st.acc;
-    const ex = _pl.x + (hit ? rand(-.6, .6) : rand(-4, 4)), ey = _pl.y + (hit ? rand(-.3, .4) : rand(-1, 2.5)), ez = _pl.z + (hit ? rand(-.6, .6) : rand(-4, 4));
-    const tr = PU.tr[PU.ti = (PU.ti + 1) % PU.tr.length], d = Math.hypot(ex - _pw.x, ey - _pw.y, ez - _pw.z);
-    Object.assign(tr, { sx: _pw.x, sy: _pw.y, sz: _pw.z, ex, ey, ez, t: 0, dur: d / 320, life: 1, hit, tgt: t, dmg: st.dmg });
-    AudioSys.gun(.55);
+    const dist = _pl.distanceTo(_pw), n = st.shot ? st.pellets : 1;
+    for (let k = 0; k < n; k++) { // the shotgun spreads a cloud of pellets: the closer, the more of them hit
+      const hit = Math.random() < (st.shot ? clamp(1.15 - dist / st.range, .25, .95) : st.acc), sp = st.shot ? 1 + dist * .06 : 1;
+      const ex = _pl.x + (hit ? rand(-.6, .6) : rand(-4, 4) * sp), ey = _pl.y + (hit ? rand(-.3, .4) : rand(-1, 2.5)), ez = _pl.z + (hit ? rand(-.6, .6) : rand(-4, 4) * sp);
+      const tr = PU.tr[PU.ti = (PU.ti + 1) % PU.tr.length], d = Math.hypot(ex - _pw.x, ey - _pw.y, ez - _pw.z);
+      Object.assign(tr, { sx: _pw.x, sy: _pw.y, sz: _pw.z, ex, ey, ez, t: 0, dur: d / 320, life: 1, hit, tgt: t, dmg: st.dmg });
+    }
+    if (st.shot) { AudioSys.gun(1); if (AudioSys.ctx) AudioSys.crash(5); G.kick = 1; } else AudioSys.gun(.55);
     if (Math.random() < .5) spawnSpark(_pw.x, _pw.y, _pw.z, 2);
   }
 }
 function damageTarget(t, dmg, x, y, z) {
   for (let k = 0; k < 5; k++) spawnSpark(x, y, z, 5);
+  if (t.mutant) { mutantHurt(t, dmg * 1.3, (t.x - player.x) * .04, (t.z - player.z) * .04); return; }
   if (t.seaFoe) { seaFoeHurt(t, dmg, t.x - player.x, t.z - player.z); return; }
   if (t.hippo) { hippoHurt(t, dmg * 1.4, (t.x - player.x) * .05, (t.z - player.z) * .05); return; }
   if (t === PH) {

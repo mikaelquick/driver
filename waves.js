@@ -34,10 +34,33 @@ function hippoGeo() {
   const leg = merge(L);
   return { body, jaw, leg };
 }
+function crocGeo() {
+  const P = [], green = '#3d5a2a', belly = '#a8b070', dark = '#22301a', tooth = '#f4f0e0';
+  boxPart(P, 1.25, .62, 2.6, 0, .62, 0, green); boxPart(P, 1.05, .16, 2.4, 0, .32, 0, belly);              // body
+  for (let i = 0; i < 8; i++) boxPart(P, .2, .2, .26, (i % 2 ? .3 : -.3), 1.0, -1.1 + i * .3, dark);       // back scutes
+  boxPart(P, .95, .48, 1.0, 0, .68, 1.7, green);                                                           // head
+  boxPart(P, .74, .3, 1.3, 0, .66, 2.75, green);                                                           // upper snout
+  for (const s of [-1, 1]) {
+    boxPart(P, .24, .22, .24, s * .3, .98, 1.9, '#e8d040'); boxPart(P, .1, .14, .08, s * .3, .98, 2.02, '#111');  // eyes
+    for (let i = 0; i < 6; i++) boxPart(P, .06, .14, .06, s * .34, .46, 2.1 + i * .22, tooth);             // upper teeth
+  }
+  boxPart(P, .95, .5, 1.4, 0, .58, -1.95, green); boxPart(P, .65, .4, 1.3, 0, .55, -3.2, green); boxPart(P, .32, .32, 1.2, 0, .55, -4.3, green); // tail
+  for (let i = 0; i < 6; i++) boxPart(P, .12, .26, .2, 0, .9 - i * .05, -1.5 - i * .5, dark);
+  const J = []; boxPart(J, .66, .18, 1.5, 0, -.08, .75, green); boxPart(J, .55, .06, 1.3, 0, .03, .75, '#b04a5a');
+  for (const s of [-1, 1]) for (let i = 0; i < 5; i++) boxPart(J, .06, .14, .06, s * .28, .1, .3 + i * .25, tooth);
+  const L = []; boxPart(L, .32, .5, .32, 0, -.25, 0, green); boxPart(L, .42, .1, .5, 0, -.5, .12, dark);
+  return { body: merge(P), jaw: merge(J), leg: merge(L) };
+}
+const WKIND = {
+  hippo: { name: 'FLODHÄSTAR', one: 'FLODHÄSTARNA', hp: 26, sea: 11, land: 12, R: 1.5, sep: 1.35, push: 1.3, bite: 5, bob: .12, roll: Math.PI / 2, jaw: [0, 1.0, 1.95], hips: [[.62, .95, .95], [-.62, .95, .95], [.62, .95, -1.05], [-.62, .95, -1.05]], col: '#d49ac8', stat: 'hippos' },
+  croc: { name: 'KROKODILER', one: 'KROKODILERNA', hp: 22, sea: 12.5, land: 10.5, R: 1.3, sep: 1.15, push: 1.1, bite: 4.5, bob: .03, roll: Math.PI, jaw: [0, .5, 2.1], hips: [[.68, .5, 1.0], [-.68, .5, 1.0], [.68, .5, -.9], [-.68, .5, -.9]], col: '#8ad050', stat: 'crocs' },
+};
 function buildWaves() {
   if (WV.built) return; WV.built = true;
   const G = hippoGeo(), mk = g => { const m = new THREE.InstancedMesh(g, M.vc, HIPPO_N); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; for (let i = 0; i < HIPPO_N; i++) m.setMatrixAt(i, L_ZERO); scene.add(m); return m; };
-  WV.im = { body: mk(G.body), jaw: mk(G.jaw), legs: [mk(G.leg), mk(G.leg), mk(G.leg), mk(G.leg)] };
+  const C = crocGeo();
+  WV.ims = { hippo: { body: mk(G.body), jaw: mk(G.jaw), legs: [mk(G.leg), mk(G.leg), mk(G.leg), mk(G.leg)] }, croc: { body: mk(C.body), jaw: mk(C.jaw), legs: [mk(C.leg), mk(C.leg), mk(C.leg), mk(C.leg)] } };
+  WV.kind = 'hippo'; WV.im = WV.ims.hippo;
   for (let i = 0; i < HIPPO_N; i++) WV.hippos.push({ i, st: 'off', hippo: true });
   // the lair on the sea floor
   const P = [], mud = '#3b2e22', rock = '#4a4640';
@@ -54,20 +77,23 @@ function buildWaves() {
 }
 function resetWaves() {
   buildWaves();
-  WV.st = 'idle'; WV.nextT = rand(110, 190); WV.t = 0; WV.killed = 0;
+  WV.st = 'idle'; WV.nextT = rand(70, 120); WV.t = 0; WV.killed = 0;
   for (const h of WV.hippos) h.st = 'off';
   WV.lair.visible = false; $('waveBanner').classList.add('hidden');
   if (WV.rumble) WV.rumble.setVol(0);
   hideAllHippos();
 }
 function hideAllHippos() {
-  const I = WV.im; for (let i = 0; i < HIPPO_N; i++) { I.body.setMatrixAt(i, L_ZERO); I.jaw.setMatrixAt(i, L_ZERO); for (const l of I.legs) l.setMatrixAt(i, L_ZERO); }
+  for (const k in WV.ims) hideSet(WV.ims[k]);
+}
+function hideSet(I) { for (let i = 0; i < HIPPO_N; i++) { I.body.setMatrixAt(i, L_ZERO); I.jaw.setMatrixAt(i, L_ZERO); for (const l of I.legs) l.setMatrixAt(i, L_ZERO); }
   I.body.instanceMatrix.needsUpdate = I.jaw.instanceMatrix.needsUpdate = true; for (const l of I.legs) l.instanceMatrix.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- wave flow
-function startHippoWave() {
+function startHippoWave(kind = 'hippo') {
   const p = player;
+  hideAllHippos(); WV.kind = kind; WV.im = WV.ims[kind]; const K = WKIND[kind];
   const bz = clamp(p.z + rand(-160, 160), SZ0 + 160, SZ1 - 160), bx = WATER_X + rand(125, 150);
   WV.base = { x: bx, y: groundH(bx, bz), z: bz };
   WV.lair.position.set(bx, WV.base.y - 1, bz); WV.lair.visible = true;
@@ -75,14 +101,14 @@ function startHippoWave() {
   for (const h of WV.hippos) {
     Object.assign(h, {
       st: 'wait', delay: rand(0, 6), x: bx - 22 + rand(-6, 6), z: bz + rand(-12, 12), y: WV.base.y, h: -Math.PI / 2, vx: 0, vz: 0,
-      hp: 100, s: rand(.85, 1.22), ph: rand(0, 6.28), atkCD: 0, jaw: 0, lane: rand(-55, 55), spd: rand(.85, 1.12), dead: 0, roll: 0, kx: 0, kz: 0, hitCD: 0,
+      hp: K.hp, s: rand(.85, 1.22), ph: rand(0, 6.28), atkCD: 0, jaw: 0, lane: rand(-55, 55), spd: rand(.85, 1.12), dead: 0, roll: 0, kx: 0, kz: 0, hitCD: 0,
     });
   }
   if (AudioSys.ctx) { AudioSys.alarm(); if (!WV.rumble) WV.rumble = AudioSys.makeRumble(); }
   const b = $('waveBanner'); b.classList.remove('hidden');
 }
 function endWave(won) {
-  WV.st = 'idle'; WV.nextT = rand(200, 380);
+  WV.st = 'idle'; WV.nextT = rand(100, 180);
   $('waveBanner').classList.add('hidden');
   if (WV.rumble) WV.rumble.setVol(0);
   if (won) {
@@ -97,8 +123,10 @@ function endWave(won) {
 function updateWaves(dt) {
   WV.frame++;
   if (WV.st === 'idle') {
+    if (NK.active) return;   // a nuclear leak is going on
     WV.nextT -= dt;
-    if (WV.nextT <= 0) { if (SEA.bossDead) WV.nextT = 1e9; else startHippoWave(); } // the sea waves end when the Kraken is dead
+    // next event: hippos from the sea (until the Kraken is dead) or a leaking nuclear plant
+    if (WV.nextT <= 0) { const r = Math.random(); if (!SEA.bossDead && r < .35) startHippoWave('hippo'); else if (!SEA.bossDead && r < .7) startHippoWave('croc'); else startNuke(); }
     if (WV.lair.visible && Math.hypot(WV.base.x - camera.position.x, WV.base.z - camera.position.z) > 400) WV.lair.visible = false;
     return;
   }
@@ -106,29 +134,28 @@ function updateWaves(dt) {
   const b = $('waveBanner');
   if (WV.st === 'warn') {
     WV.warnT -= dt;
-    b.innerHTML = `FLODHÄSTAR ANFALLER FRÅN HAVET!<small>KOMMER OM ${Math.max(0, Math.ceil(WV.warnT))}</small>`;
+    b.innerHTML = `${WKIND[WV.kind].name} ANFALLER FRÅN HAVET!<small>KOMMER OM ${Math.max(0, Math.ceil(WV.warnT))}</small>`;
     if (WV.warnT <= 0) { WV.st = 'attack'; showMsg('HÄR KOMMER DE!', 2, '#ff6a2a'); }
   }
   const alive = updateHippos(dt);
   if (WV.st === 'attack') {
-    b.innerHTML = `FLODHÄSTAR<small>KVAR: ${alive}</small>`;
+    b.innerHTML = `${WKIND[WV.kind].name}<small>KVAR: ${alive}</small>`;
     if (alive === 0) endWave(true);
-    else if (WV.t > 170) { for (const h of WV.hippos) if (h.st === 'run') h.st = 'retreat'; WV.st = 'retreat'; showMsg('FLODHÄSTARNA DRAR SIG TILLBAKA', 2.4, '#ffd84a'); b.classList.add('hidden'); }
+    else if (WV.t > 170) { for (const h of WV.hippos) if (h.st === 'run') h.st = 'retreat'; WV.st = 'retreat'; showMsg(WKIND[WV.kind].one + ' DRAR SIG TILLBAKA', 2.4, '#ffd84a'); b.classList.add('hidden'); }
   }
   if (WV.st === 'retreat' && !WV.hippos.some(h => h.st === 'retreat' || h.st === 'run')) endWave(false);
 }
 
 // ---------------------------------------------------------------- hippo AI
 const _hm = new THREE.Matrix4(), _hl = new THREE.Matrix4(), _hq = new THREE.Quaternion(), _he = new THREE.Euler(0, 0, 0, 'YXZ'), _hp = new THREE.Vector3(), _hs = new THREE.Vector3();
-const HIPS = [[.62, .95, .95], [-.62, .95, .95], [.62, .95, -1.05], [-.62, .95, -1.05]];
 function hippoHurt(h, dmg, kx = 0, kz = 0) {
   if (h.st !== 'run' && h.st !== 'retreat' && h.st !== 'wait') return;
   h.hp -= dmg; h.kx += kx; h.kz += kz;
   if (Math.random() < .5) spawnBlood(h.x, h.y + 1.4, h.z, 6, kx * .2, kz * .2);
   if (h.hp <= 0) {
-    h.st = 'dead'; h.dead = 0; WV.killed++; stats.hippos = (stats.hippos || 0) + 1; addXP(1);
+    h.st = 'dead'; h.dead = 0; WV.killed++; const st = WKIND[WV.kind].stat; stats[st] = (stats[st] || 0) + 1; addXP(1);
     spawnBlood(h.x, h.y + 1.2, h.z, 30, kx * .3, kz * .3);
-    if (AudioSys.ctx && Math.hypot(h.x - camera.position.x, h.z - camera.position.z) < 80) AudioSys.hippo(.9, true);
+    if (AudioSys.ctx && Math.hypot(h.x - camera.position.x, h.z - camera.position.z) < 80) (WV.kind === 'croc' ? AudioSys.croc(.9) : AudioSys.hippo(.9, true));
   }
 }
 function updateHippos(dt) {
@@ -141,7 +168,7 @@ function updateHippos(dt) {
     if (h.st === 'off') continue;
     if (h.st === 'wait') { alive++; h.delay -= dt; if (h.delay <= 0) h.st = 'run'; else continue; }
     if (h.st === 'dead') {
-      h.dead += dt; h.roll = Math.min(Math.PI / 2, h.roll + dt * 3);
+      h.dead += dt; h.roll = Math.min(WKIND[WV.kind].roll, h.roll + dt * 3);
       h.x += h.kx * dt; h.z += h.kz * dt; h.kx *= Math.exp(-3 * dt); h.kz *= Math.exp(-3 * dt);
       h.y += (groundH(h.x, h.z) - .4 - h.y) * Math.min(1, dt * 4);
       if (h.dead > 14) h.st = 'off';
@@ -158,7 +185,7 @@ function updateHippos(dt) {
       // keep the herd spread out sideways until close to the player
       const ax = p.x - h.x, az = p.z - h.z, al = Math.hypot(ax, az) || 1;
       tx += -az / al * lane; tz += ax / al * lane;
-      sp = (inSea ? 11 : 12) * h.spd * (dP < 30 ? 1.12 : 1);
+      sp = (inSea ? WKIND[WV.kind].sea : WKIND[WV.kind].land) * h.spd * (dP < 30 ? 1.12 : 1);
       if (pAir && dP < 9) sp = 0; // can't reach: mill around underneath
     }
     const want = Math.atan2(tx - h.x, tz - h.z);
@@ -166,7 +193,7 @@ function updateHippos(dt) {
     const fx = Math.sin(h.h), fz = Math.cos(h.h);
     h.x += (fx * sp + h.kx) * dt; h.z += (fz * sp + h.kz) * dt;
     h.kx *= Math.exp(-4 * dt); h.kz *= Math.exp(-4 * dt);
-    const r = pushCircle(h.x, h.z, 1.3 * h.s, h.y + .6); if (r.hit) { h.x = r.x; h.z = r.z; h.h += (Math.random() < .5 ? 1 : -1) * dt * 2; }
+    const r = pushCircle(h.x, h.z, WKIND[WV.kind].push * h.s, h.y + .6); if (r.hit) { h.x = r.x; h.z = r.z; h.h += (Math.random() < .5 ? 1 : -1) * dt * 2; }
     // height: walk on the ground / sea floor, swim at the surface when the player is on the water
     const g2 = groundH(h.x, h.z);
     const ty = h.x > WATER_X && g2 < -1 && pSea && p.wmode === 'water' && Math.hypot(p.x - h.x, p.z - h.z) < 80 ? Math.max(g2, -1.3) : g2;
@@ -177,7 +204,7 @@ function updateHippos(dt) {
     h.hitCD -= dt; h.atkCD -= dt; h.jaw = Math.max(0, h.jaw - dt * 2.5);
     // --- player contact
     if (h.st === 'run' && wreckT === 0) {
-      const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz), R = 1.5 * h.s + p.W * .5;
+      const dx = h.x - p.x, dz = h.z - p.z, d = Math.hypot(dx, dz), R = WKIND[WV.kind].R * h.s + p.W * .5;
       if (d < 30) near++;
       if (d < R && Math.abs((h.y + 1) - (p.y + 1)) < 2.6) {
         const nx = dx / (d || 1), nz = dz / (d || 1), vp = p.vx * nx + p.vz * nz;
@@ -188,8 +215,8 @@ function updateHippos(dt) {
           p.vx *= .82; p.vz *= .82; hurtPlayer(vp * .18, 1); if (AudioSys.ctx) AudioSys.crash(vp);
         } else if (h.atkCD <= 0 && WV.biteCD <= 0) { // bite! (the whole herd can't chew at once)
           h.atkCD = rand(.9, 1.4); h.jaw = 1; WV.biteCD = .4;
-          hurtPlayer(5, 1); p.vx -= nx * 5; p.vz -= nz * 5;
-          if (AudioSys.ctx && WV.roarCD < 0) { AudioSys.hippo(.8); WV.roarCD = .5; }
+          hurtPlayer(WKIND[WV.kind].bite, 1); p.vx -= nx * 5; p.vz -= nz * 5;
+          if (AudioSys.ctx && WV.roarCD < 0) { WV.kind === 'croc' ? AudioSys.croc(.7) : AudioSys.hippo(.8); WV.roarCD = .5; }
         }
       }
     }
@@ -208,18 +235,18 @@ function updateHippos(dt) {
     for (let b = a + 1; b < H.length; b++) {
       const B = H[b]; if (B.st !== 'run' && B.st !== 'retreat') continue;
       const dx = A.x - B.x, dz = A.z - B.z; if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
-      const d = Math.hypot(dx, dz), m = 1.35 * (A.s + B.s);
+      const d = Math.hypot(dx, dz), m = WKIND[WV.kind].sep * (A.s + B.s);
       if (d < m && d > 1e-3) { const k = (m - d) / d * .5; A.x += dx * k; A.z += dz * k; B.x -= dx * k; B.z -= dz * k; }
     }
   }
   // occasional roars from the herd
-  if (near && WV.roarCD < 0 && AudioSys.ctx && Math.random() < dt * 2) { AudioSys.hippo(rand(.4, .8)); WV.roarCD = rand(.6, 1.6); }
+  if (near && WV.roarCD < 0 && AudioSys.ctx && Math.random() < dt * 2) { WV.kind === 'croc' ? AudioSys.croc(rand(.3, .6)) : AudioSys.hippo(rand(.4, .8)); WV.roarCD = rand(.6, 1.6); }
   if (WV.rumble) WV.rumble.setVol(Math.min(.25, near * .02));
   renderHippos();
   return alive;
 }
 function renderHippos() {
-  const I = WV.im, cx = camera.position.x, cz = camera.position.z;
+  const I = WV.im, K = WKIND[WV.kind], cx = camera.position.x, cz = camera.position.z;
   for (const h of WV.hippos) {
     const i = h.i;
     if (h.st === 'off' || h.st === 'wait' || Math.abs(h.x - cx) > 420 || Math.abs(h.z - cz) > 420) {
@@ -227,13 +254,13 @@ function renderHippos() {
     }
     const run = h.st !== 'dead', sw = run ? Math.sin(h.ph) : 0;
     _he.set(run ? Math.abs(Math.cos(h.ph)) * .04 : 0, h.h, h.roll); _hq.setFromEuler(_he);
-    _hp.set(h.x, h.y + (run ? Math.abs(Math.sin(h.ph)) * .12 * h.s : 0), h.z); _hs.set(h.s, h.s, h.s);
+    _hp.set(h.x, h.y + (run ? Math.abs(Math.sin(h.ph)) * K.bob * h.s : 0), h.z); _hs.set(h.s, h.s, h.s);
     _hm.compose(_hp, _hq, _hs);
     I.body.setMatrixAt(i, _hm);
-    _hl.makeRotationX(h.jaw * .7).setPosition(0, 1.0, 1.95); I.jaw.setMatrixAt(i, _hl.premultiply(_hm));
+    _hl.makeRotationX(h.jaw * .7).setPosition(K.jaw[0], K.jaw[1], K.jaw[2]); I.jaw.setMatrixAt(i, _hl.premultiply(_hm));
     for (let k = 0; k < 4; k++) {
       const a = (k === 0 || k === 3 ? sw : -sw) * .55;
-      _hl.makeRotationX(a).setPosition(HIPS[k][0], HIPS[k][1], HIPS[k][2]);
+      _hl.makeRotationX(a).setPosition(K.hips[k][0], K.hips[k][1], K.hips[k][2]);
       I.legs[k].setMatrixAt(i, _hl.premultiply(_hm));
     }
   }
@@ -252,7 +279,7 @@ function drawWaveMap(g) {
   if (WV.st === 'idle') return;
   const blink = Math.floor(performance.now() / 250) % 2;
   if (blink || WV.st !== 'warn') { g.fillStyle = '#ff3020'; g.beginPath(); g.arc(WV.base.x, WV.base.z, 22, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); }
-  g.fillStyle = '#d49ac8';
+  g.fillStyle = WKIND[WV.kind].col;
   for (const h of WV.hippos) if (h.st === 'run' || h.st === 'retreat') g.fillRect(h.x - 5, h.z - 5, 10, 10);
 }
 function drawWaveRim(g, cx, cy, R, k) {
@@ -280,6 +307,15 @@ AudioSys.hippo = function (v = .6, death = false) {
   const out = this.gain(0); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.35 * v, t + .05); out.gain.linearRampToValueAtTime(0, t + dur);
   o.connect(g).connect(f).connect(out).connect(this.master); g.gain.value = .6;
   o.start(t); am.start(t); o.stop(t + dur + .05); am.stop(t + dur + .05);
+};
+AudioSys.croc = function (v = .6) {
+  const c = this.ctx; if (!c) return;
+  const t = c.currentTime, n = this.noise(), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = rand(2200, 3200); f.Q.value = 1.2;
+  const g = this.gain(0); g.gain.linearRampToValueAtTime(.3 * v, t + .05); g.gain.linearRampToValueAtTime(0, t + .5);
+  n.connect(f).connect(g).connect(this.master); n.start(t); n.stop(t + .55);
+  const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(70, t); o.frequency.linearRampToValueAtTime(55, t + .4);
+  const og = this.gain(0); og.gain.linearRampToValueAtTime(.18 * v, t + .05); og.gain.linearRampToValueAtTime(0, t + .45);
+  const lf = c.createBiquadFilter(); lf.type = 'lowpass'; lf.frequency.value = 300; o.connect(lf).connect(og).connect(this.master); o.start(t); o.stop(t + .5);
 };
 AudioSys.alarm = function () {
   const c = this.ctx; if (!c) return;

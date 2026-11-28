@@ -383,6 +383,7 @@ function explode(x, y, z) {
     const dx = q.x - x, dz = q.z - z, dd = Math.hypot(dx, dz);
     if (dd < R * .8) killPed(q, dx / (dd || 1) * 14, dz / (dd || 1) * 14, 14, false);
   }
+  for (const m of mutantTargets(x, z, R + 2)) { const dd = Math.hypot(m.x - x, m.z - z); if (dd < R + 2) mutantHurt(m, 200 * (1 - dd / (R + 2)) + 40, (m.x - x) / (dd || 1) * 14, (m.z - z) / (dd || 1) * 14); }
   for (const h of hippoTargets(x, z, R + 2)) { const dd = Math.hypot(h.x - x, h.z - z); if (dd < R + 2) hippoHurt(h, 260 * (1 - dd / (R + 2)) + 40, (h.x - x) / (dd || 1) * 14, (h.z - z) / (dd || 1) * 14); }
   if (PH.st === 'chase' && Math.hypot(PH.x - x, PH.y - y, PH.z - z) < 14) { leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); }
 }
@@ -396,6 +397,7 @@ function updateShells(dt) {
       if (spInside(s.x, s.y, s.z) || s.y < formFloor(s.x, s.z, s.y) || s.life <= 0) boom = true;
       else for (const c of traffic) if (c.mode !== 'off' && Math.abs(c.x - s.x) < 2.6 && Math.abs(c.z - s.z) < 2.6 && s.y < groundH(c.x, c.z) + 2.4) { boom = true; break; }
       if (!boom && PH.st === 'chase' && Math.hypot(PH.x - s.x, PH.y - s.y, PH.z - s.z) < 5) boom = true;
+      if (!boom) for (const m of mutantTargets(s.x, s.z, 2.5)) if (Math.abs(s.y - m.y - 1.5) < 2) { boom = true; break; }
       if (!boom) for (const h of hippoTargets(s.x, s.z, 3)) if (Math.abs(s.y - h.y - 1.2) < 2.2) { boom = true; break; }
     }
     s.m.position.set(s.x, s.y, s.z);

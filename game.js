@@ -894,12 +894,13 @@ function startWorld() {
     for (let i = 0; i < 5; i++) makeAI('police', true, true);
   }
   for (const c of traffic) { if (c.reinforcement) { c.mode = 'off'; c.obj.root.visible = false; resetCarVisual(c); } else spawnPath(c, 90); }
-  resetLife(); resetSea(); resetFauna(); resetPoliceHeli(); resetPowerups(); resetWaves(); resetSeaBoss();
+  resetLife(); resetSea(); resetFauna(); resetPoliceHeli(); resetPowerups(); resetWaves(); resetSeaBoss(); resetNuke();
   wantedT = 0; felony = 0; wanted = false; reinfT = 0; bustT = 0; wreckT = 0; shake = 0; prevInter = false;
-  Object.assign(stats, { time: 0, dist: 0, top: 0, hits: 0, peds: 0, crowns: 0, cops: 0, hippos: 0, boss: 0, seaKills: 0 });
+  Object.assign(stats, { time: 0, dist: 0, top: 0, hits: 0, peds: 0, crowns: 0, cops: 0, hippos: 0, crocs: 0, boss: 0, seaKills: 0, mutants: 0 });
   skidCount = 0; skidGeo.setDrawRange(0, 0);
   camYaw = player.h;
   camera.position.set(player.x, 4, player.z - 9);
+  setTimeout(() => { if (screen === 'play' && !PU.weapon) openChoice(true); }, 350); // pick a roof weapon to start with
 }
 
 function showMsg(t, d = 2.5, col = '#fff') { const m = $('msg'); m.textContent = t; m.style.color = col; msgT = d; }
@@ -909,7 +910,7 @@ function gameOver(reason) {
   $('overTitle').textContent = reason === 'busted' ? 'TAGEN AV POLISEN!' : player.spider ? 'SPINDELN ÄR KROSSAD!' : player.air ? 'DU KRASCHADE!' : 'BILEN ÄR KVADDAD!';
   $('overTitle').style.color = reason === 'busted' ? '#3b8bff' : '#ff3b3b';
   const mm = Math.floor(stats.time / 60), ss = String(Math.floor(stats.time % 60)).padStart(2, '0');
-  $('overStats').innerHTML = `TID <b>${mm}:${ss}</b><br>DISTANS <b>${(stats.dist / 1000).toFixed(2)} KM</b><br>TOPPFART <b>${Math.round(stats.top)} KM/H</b><br>KROCKAR <b>${stats.hits}</b><br>PÅKÖRDA <b>${stats.peds || 0}</b><br>NIVÅ <b>${LV.lvl}</b> · KRAKEN <b>${stats.boss ? 'BESEGRAD' : '-'}</b><br>FLODHÄSTAR <b>${stats.hippos || 0}</b> · KRONOR <b>${stats.crowns || 0}</b> · POLISBILAR UTSLAGNA <b>${stats.cops || 0}</b>`;
+  $('overStats').innerHTML = `TID <b>${mm}:${ss}</b><br>DISTANS <b>${(stats.dist / 1000).toFixed(2)} KM</b><br>TOPPFART <b>${Math.round(stats.top)} KM/H</b><br>KROCKAR <b>${stats.hits}</b><br>PÅKÖRDA <b>${stats.peds || 0}</b><br>NIVÅ <b>${LV.lvl}</b> · KRAKEN <b>${stats.boss ? 'BESEGRAD' : '-'}</b><br>FLODHÄSTAR <b>${stats.hippos || 0}</b> · KROKODILER <b>${stats.crocs || 0}</b> · MONSTER <b>${stats.mutants || 0}</b> · KRONOR <b>${stats.crowns || 0}</b> · POLISBILAR UTSLAGNA <b>${stats.cops || 0}</b>`;
   if (engineSnd) engineSnd.setVol(0);
   if (AudioSys.ctx) { AudioSys.sirG.gain.value = 0; AudioSys.scrG.gain.value = 0; AudioSys.traffic.setVol(0); }
   airSilence();
@@ -1002,6 +1003,7 @@ function update(dt) {
   updateShells(dt);
   updateWaves(dt);
   updateSeaBoss(dt);
+  updateNuke(dt);
   if (wanted && !wasWanted) reinfT = 10;
   if (!wanted && wasWanted) { showMsg('DU KOM UNDAN!', 2.5, '#39ff88'); felony *= .6; }
   if (wanted) {
@@ -1311,6 +1313,7 @@ function drawMinimap() {
   drawHeliMap(g);
   drawWaveMap(g);
   drawBossMap(g);
+  drawNukeMap(g);
   const blink = Math.floor(performance.now() / 200) % 2;
   for (const t of traffic) {
     if (t.mode === 'off') continue;
@@ -1323,6 +1326,7 @@ function drawMinimap() {
   drawCrownMap(g, c, c, c - 3, k);
   drawWaveRim(g, c, c, c - 3, k);
   drawBossRim(g, c, c, c - 3, k);
+  drawNukeRim(g, c, c, c - 3, k);
   g.fillStyle = '#ffe14a'; g.strokeStyle = '#000'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(c, c - 9); g.lineTo(c + 6, c + 7); g.lineTo(c, c + 3); g.lineTo(c - 6, c + 7); g.closePath(); g.fill(); g.stroke();
   g.lineWidth = 4; g.strokeStyle = wanted ? (Math.floor(performance.now() / 200) % 2 ? '#ff2020' : '#2060ff') : '#d8d8e0';
@@ -1514,7 +1518,8 @@ addEventListener('keydown', e => {
       if (e.code === 'KeyF') toggleForm('ufo');
       if (e.code === 'KeyC') toggleForm('tank');
       if (e.code === 'KeyX') toggleForm('spider');
-      if (e.code === 'KeyB' && WV.st === 'idle' && !SEA.bossDead) startHippoWave();
+      if (e.code === 'KeyB' && WV.st === 'idle' && !NK.active && !SEA.bossDead) startHippoWave(Math.random() < .5 ? 'hippo' : 'croc');
+      if (e.code === 'KeyN' && WV.st === 'idle' && !NK.active) startNuke();
       if (e.code === 'KeyH') AudioSys.horn(.3);
       if (e.code === 'Digit2' || e.code === 'Numpad2') toggleDive();
       break;
