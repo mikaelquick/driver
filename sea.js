@@ -36,6 +36,7 @@ function seaH(x, z) {
   const nf = clamp(d / 50, 0, 1);
   h += nf * (Math.sin(x * .045 + 1.3) * Math.cos(z * .052) * 1.6 + Math.sin(x * .013 + z * .021) * 2.6 + Math.sin(z * .11 + x * .03) * .6);
   h += mountC(x, z);
+  h += abyssCut(x, z);
   for (const is of ISLANDS) {
     const dx = x - is.x, dz = z - is.z;
     const r = Math.hypot(dx, dz) * (1 + .14 * Math.sin(Math.atan2(dz, dx) * 3 + is.x * .1));

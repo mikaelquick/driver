@@ -5,6 +5,13 @@
    ===================================================================== */
 const PU = { built: false, crowns: [], choosing: false, opts: [], sel: 0, gun: null, lvl: {}, relocT: 0, wrecks: [] };
 const CROWN_N = 12;
+// ---------------------------------------------------------------- levels: kills give XP, a level-up gives a pick (not too often)
+const LV = { lvl: 1, xp: 0, pending: 0, delay: 0 };
+const xpNeed = () => 40 + (LV.lvl - 1) * 30;
+function addXP(n) {
+  LV.xp += n;
+  while (LV.xp >= xpNeed()) { LV.xp -= xpNeed(); LV.lvl++; LV.pending++; LV.delay = 1.2; showMsg('NIVÅ ' + LV.lvl + '!', 2, '#ffd84a'); if (AudioSys.ctx) AudioSys.powerUp(1.4); }
+}
 
 // upgrade catalogue — more can be added later, the picker shows up to 3
 const POWERS = [
@@ -74,7 +81,7 @@ function placeCrown(cr, near) {
 }
 function resetPowerups() {
   buildPowerups();
-  PU.lvl = {}; PU.choosing = false; $('puPick').classList.add('hidden');
+  PU.lvl = {}; PU.choosing = false; LV.lvl = 1; LV.xp = 0; LV.pending = 0; $('puPick').classList.add('hidden');
   PU.gun = null; PU.wrecks.length = 0;
   document.body.classList.remove('hasUfo'); PU.form = null; resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
@@ -176,6 +183,7 @@ function clearShot(ax, ay, az, bx, by, bz) {
 function targetPos(t, out) {
   if (t === PH) return out.set(PH.x, PH.y + 1.2, PH.z);
   if (t.hippo) return out.set(t.x, t.y + 1.3 * t.s, t.z);
+  if (t.seaFoe) return out.set(t.x, t.y + (t === SEA.boss ? 0 : .4), t.z);
   return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
 }
 function findTarget(G, st) {
@@ -184,6 +192,7 @@ function findTarget(G, st) {
   let best = null, bd = st.range;
   const cand = traffic.filter(c => c.mode === 'chase');
   if (PH.st === 'chase') cand.push(PH);
+  for (const f of seaTargets(p.x, p.z, st.range)) cand.push(f);
   { const hs = hippoTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, hs.length); i++) cand.push(hs[i]); }
   for (const c of cand) {
     targetPos(c, _pl);
@@ -200,9 +209,10 @@ function updateGun(dt) {
   G.scanT -= dt;
   if (G.scanT <= 0) {
     G.scanT = .2;
-    G.target = p.wmode === 'under' || wreckT > 0 ? null : findTarget(G, st);
+    G.target = wreckT > 0 ? null : findTarget(G, st);
   }
-  if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
+  if (G.target && G.target.seaFoe) { if (G.target === SEA.boss ? G.target.st !== 'fight' : (G.target.st !== 'patrol' && G.target.st !== 'hunt')) G.target = null; }
+  else if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
   else if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
   if (G.target === PH && PH.st !== 'chase') G.target = null;
   G.flash.visible = false;
@@ -235,6 +245,7 @@ function updateGun(dt) {
 }
 function damageTarget(t, dmg, x, y, z) {
   for (let k = 0; k < 5; k++) spawnSpark(x, y, z, 5);
+  if (t.seaFoe) { seaFoeHurt(t, dmg, t.x - player.x, t.z - player.z); return; }
   if (t.hippo) { hippoHurt(t, dmg * 1.4, (t.x - player.x) * .05, (t.z - player.z) * .05); return; }
   if (t === PH) {
     PH.hp = (PH.hp === undefined ? 260 : PH.hp) - dmg;
@@ -247,7 +258,7 @@ function damageTarget(t, dmg, x, y, z) {
   if (t.hp <= 0) {
     t.hp = 100; toCrashed(t); t.spin = rand(-2, 2); t.crashT = -4;
     PU.wrecks.push({ c: t, t: 0 });
-    showMsg('POLISBIL UTSLAGEN!', 1.6, '#ffd84a');
+    showMsg('POLISBIL UTSLAGEN!', 1.6, '#ffd84a'); addXP(3);
     if (Math.hypot(t.x - player.x, t.z - player.z) < 120) AudioSys.crash(14);
     stats.cops = (stats.cops || 0) + 1;
   }
@@ -277,6 +288,8 @@ function updatePuTracers(dt) {
 // ---------------------------------------------------------------- per-frame
 function updatePowerups(dt) {
   const p = player, T = stats.time;
+  if (LV.pending > 0 && !PU.choosing && (LV.delay -= dt) <= 0) { LV.pending--; LV.delay = .8; openChoice(); return; }
+  { const xb = $('xpBar'); if (xb) { xb.style.width = (LV.xp / xpNeed() * 100) + '%'; $('lvlTxt').textContent = 'NIVÅ ' + LV.lvl; } }
   const pickR = p.air ? 6 : p.spider ? 4.5 : 4;
   for (const cr of PU.crowns) {
     const s = cr.m.userData.spin;

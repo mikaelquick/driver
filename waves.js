@@ -86,7 +86,7 @@ function endWave(won) {
   $('waveBanner').classList.add('hidden');
   if (WV.rumble) WV.rumble.setVol(0);
   if (won) {
-    showMsg('VÅGEN KLARAD!', 3, '#39ff88');
+    showMsg('VÅGEN KLARAD!', 3, '#39ff88'); addXP(12);
     if (PU.crowns.length) { // reward: a crown right next to you
       const p = player, cr = PU.crowns[0], fx = Math.sin(p.h), fz = Math.cos(p.h);
       cr.x = p.x + fx * 25; cr.z = p.z + fz * 25; cr.y = formFloor(cr.x, cr.z, p.y + 2) + 1.3; cr.under = false;
@@ -98,7 +98,7 @@ function updateWaves(dt) {
   WV.frame++;
   if (WV.st === 'idle') {
     WV.nextT -= dt;
-    if (WV.nextT <= 0) startHippoWave();
+    if (WV.nextT <= 0) { if (SEA.bossDead) WV.nextT = 1e9; else startHippoWave(); } // the sea waves end when the Kraken is dead
     if (WV.lair.visible && Math.hypot(WV.base.x - camera.position.x, WV.base.z - camera.position.z) > 400) WV.lair.visible = false;
     return;
   }
@@ -126,7 +126,7 @@ function hippoHurt(h, dmg, kx = 0, kz = 0) {
   h.hp -= dmg; h.kx += kx; h.kz += kz;
   if (Math.random() < .5) spawnBlood(h.x, h.y + 1.4, h.z, 6, kx * .2, kz * .2);
   if (h.hp <= 0) {
-    h.st = 'dead'; h.dead = 0; WV.killed++; stats.hippos = (stats.hippos || 0) + 1;
+    h.st = 'dead'; h.dead = 0; WV.killed++; stats.hippos = (stats.hippos || 0) + 1; addXP(1);
     spawnBlood(h.x, h.y + 1.2, h.z, 30, kx * .3, kz * .3);
     if (AudioSys.ctx && Math.hypot(h.x - camera.position.x, h.z - camera.position.z) < 80) AudioSys.hippo(.9, true);
   }

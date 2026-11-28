@@ -184,9 +184,14 @@ function toggleForm() {
       if (!p.air && p.y - Math.max(0, groundH(p.x, p.z)) > 1.5) { showMsg('KLÄTTRA NER TILL GATAN FÖRST!', 1.6, '#ffe14a'); return; }
       spiderOff(p, p.form.U);
     }
-    if (p.form.kind === 'ufo' && !p.air && p.y - formFloor(p.x, p.z, p.y) > .5) { p.form.st = 'land'; showMsg('LANDAR...', 1, '#30e8ff'); return; }
+    if (p.form.kind === 'ufo' && !p.air && p.y - ufoFloor(p.x, p.z, p.y) > .5) { p.form.st = 'land'; showMsg('LANDAR...', 1, '#30e8ff'); return; }
     p.form.st = 'out'; if (AudioSys.ctx) AudioSys.morph(false);
   } else if (p.form.st === 'land') p.form.st = 'on';
+}
+// the saucer can also dive: over the sea its floor is the sea bed instead of the surface
+function ufoFloor(x, z, y) {
+  if (x > WATER_X) { const g = groundH(x, z); if (g < -.6) return g + .4; }
+  return formFloor(x, z, y);
 }
 function formFloor(x, z, y) {
   let g = groundH(x, z); if (x > WATER_X) g = Math.max(g, 0);
@@ -195,7 +200,7 @@ function formFloor(x, z, y) {
 
 // ---------------------------------------------------------------- physics
 function updateForm(p, inp, dt) {
-  const u = p.form, floor = formFloor(p.x, p.z, p.y), tank = u.kind === 'tank' || u.kind === 'spider';
+  const u = p.form, floor = (p.form.kind === 'ufo' ? ufoFloor : formFloor)(p.x, p.z, p.y), tank = u.kind === 'tank' || u.kind === 'spider';
   if (u.kind === 'spider' && u.st === 'on') { updateSpider(p, inp, dt); return; }
   if (u.st === 'in' || u.st === 'out') {
     u.t += (u.st === 'in' ? 1 : -1) * dt / FORM_DUR;
@@ -214,7 +219,7 @@ function updateForm(p, inp, dt) {
   } else if (u.kind === 'tank') updateTank(p, inp, dt, floor);
   else updateUfo(p, inp, dt);
   p.x = clamp(p.x, WX0 + 4, WATER_X + 676); p.z = clamp(p.z, WZ0 + 4, WZ1 - 4);
-  if (u.kind === 'ufo' || (u.kind === 'spider' && u.st !== 'on')) { p.vf = Math.hypot(p.vx, p.vz); p.wmode = u.kind === 'ufo' ? 'air' : 'land'; p.rpm = 900 + p.vf * 60; }
+  if (u.kind === 'ufo' || (u.kind === 'spider' && u.st !== 'on')) { p.vf = Math.hypot(p.vx, p.vz); p.wmode = u.kind === 'ufo' ? (p.y < -.8 && p.x > WATER_X ? 'under' : 'air') : 'land'; p.rpm = 900 + p.vf * 60; }
   else { p.wmode = p.y - floor > 1.2 ? 'air' : 'land'; p.rpm = 900 + Math.abs(p.vf) * 160; }
   p.load = 0;
 }
@@ -222,14 +227,18 @@ function updateUfo(p, inp, dt) {
   const u = p.form, auto = u.st === 'land';
   p.h += inp.steer * 2.1 * dt;
   const fx = Math.sin(p.h), fz = Math.cos(p.h);
+  const wet = p.y < -.8 && p.x > WATER_X, top = wet ? 40 : 75;   // slower under water
   const fwd = auto ? 0 : (inp.thr ? 1 : 0) - (inp.brk ? .6 : 0);
   const k = Math.min(1, dt * (fwd ? 1.1 : .7));
-  p.vx += (fx * fwd * 75 - p.vx) * k; p.vz += (fz * fwd * 75 - p.vz) * k;
+  p.vx += (fx * fwd * top - p.vx) * k; p.vz += (fz * fwd * top - p.vz) * k;
   const lift = auto ? -1 : (inp.up ? 1 : 0) - (inp.dn ? 1 : 0);
-  u.vy += (lift * 18 - u.vy) * Math.min(1, dt * 3);
+  u.vy += (lift * (wet ? 12 : 18) - u.vy) * Math.min(1, dt * 3);
+  const wasWet = u.wet; u.wet = wet;
+  if (wasWet !== undefined && wasWet !== wet) { splashBurst(p.x, p.z, 26); if (AudioSys.ctx) AudioSys.splash(.7); }
+  if (wet && Math.random() < dt * 20) spawnBubble(p.x + rand(-2, 2), p.y + 1, p.z + rand(-2, 2));
   p.x += p.vx * dt; p.z += p.vz * dt; p.y += u.vy * dt;
   p.y = Math.min(p.y, 330);
-  const fl = formFloor(p.x, p.z, p.y);
+  const fl = ufoFloor(p.x, p.z, p.y);
   if (p.y < fl) { p.y = fl; u.vy = Math.max(0, u.vy); if (auto) { u.st = 'out'; if (AudioSys.ctx) AudioSys.morph(false); } }
   const res = pushCircle(p.x, p.z, u.U.R * .9, p.y + .6);
   if (res.hit) {
@@ -271,7 +280,7 @@ function endForm(p) {
   $('tUp').textContent = 'UPP';
   if (PU.ufoSnd) PU.ufoSnd.setVol(0); if (PU.tankSnd) PU.tankSnd.setVol(0);
   if (p.air) { p.vy = 0; if (p.air === 'heli') p.rotor = 1; else if (u.kind === 'tank' || p.y - formFloor(p.x, p.z, p.y) < 1) { p.spd = 0; p.thr = 0; } else { p.spd = Math.max(Math.hypot(p.vx, p.vz), 45); p.thr = .7; } }
-  else { p.vx = p.vz = 0; p.vf = 0; p.wmode = 'land'; }
+  else { p.vx = p.vz = 0; p.vf = 0; p.wmode = 'land'; if (p.x > WATER_X && p.y < -1.2) { p.dive = true; p.wmode = 'under'; } }
   if (PU.gun && PU.gun.owner === p) { const m = gunMount(p); PU.gun.root.position.set(m[1], m[2], m[3]); PU.gun.root.rotation.z = 0; }
   showMsg('TILLBAKA!', 1.2, '#ffffff');
 }
@@ -310,7 +319,7 @@ function explode(x, y, z) {
     if (c.mode !== 'crashed') toCrashed(c);
     c.vx += dx / (dd || 1) * f; c.vz += dz / (dd || 1) * f; c.spin = rand(-4, 4); c.crashT = -6;
     PU.wrecks.push({ c, t: 0 });
-    if (wasChase) { stats.cops = (stats.cops || 0) + 1; showMsg('POLISBIL UTSLAGEN!', 1.4, '#ffd84a'); }
+    if (wasChase) { stats.cops = (stats.cops || 0) + 1; showMsg('POLISBIL UTSLAGEN!', 1.4, '#ffd84a'); addXP(3); }
   }
   for (const q of peds) {
     if (!q.alive) continue;
