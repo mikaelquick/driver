@@ -20,9 +20,9 @@ const POWERS = [
   { id: 'shield', name: 'SKÖLD', icon: 'shield', max: 3,
     desc: l => l === 0 ? 'En genomskinlig blå sköld runt fordonet som tar emot skada och laddas upp igen när du inte blir träffad.' : `Starkare sköld som laddas snabbare. (NIVÅ ${l + 1})` },
   { id: 'tank', form: true, name: 'TANK', icon: 'tank', max: 1,
-    desc: () => 'Tryck F så formar sig ditt fordon om till en stor stridsvagn – i samma färger. Kör över bilar och skjut med SPACE. F igen för att förvandlas tillbaka.' },
+    desc: () => 'Tryck C så formar sig ditt fordon om till en stor stridsvagn – i samma färger. Kör över bilar och skjut med SPACE. C igen för att förvandlas tillbaka.' },
   { id: 'spider', form: true, name: 'SPINDEL', icon: 'spider', max: 1,
-    desc: () => 'Tryck F så blir ditt fordon en jättespindel i samma färger. Klättra på väggar, svinga i nät med SPACE, hoppa med SHIFT. F igen för att bli fordon.' },
+    desc: () => 'Tryck X så blir ditt fordon en jättespindel i samma färger. Klättra på väggar, svinga i nät med SPACE, hoppa med SHIFT. X igen för att bli fordon.' },
   { id: 'ufo', form: true, name: 'RYMDSKEPP', icon: 'ufo', max: 1,
     desc: () => 'Tryck F så formar sig ditt fordon om till ett flygande tefat med glaskupol – i samma färger. F igen för att förvandlas tillbaka.' },
 ];
@@ -83,7 +83,7 @@ function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; LV.lvl = 1; LV.xp = 0; LV.pending = 0; $('puPick').classList.add('hidden');
   PU.gun = null; PU.wrecks.length = 0;
-  document.body.classList.remove('hasUfo'); PU.form = null; resetForms(); resetShield();
+  for (const k of ['ufo', 'tank', 'spider']) document.body.classList.remove('has-' + k); resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
   // a free first pick: one crown straight ahead of the start — just drive into it (or steer around it)
@@ -100,7 +100,7 @@ function resetPowerups() {
 
 // ---------------------------------------------------------------- picker
 function openChoice() {
-  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max && !(pw.form && PU.form)); // only one transformation per round
+  const avail = POWERS.filter(pw => (PU.lvl[pw.id] || 0) < pw.max);
   if (!avail.length) { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
   const opts = avail.sort(() => Math.random() - .5).slice(0, 3);
   PU.opts = opts; PU.sel = 0; PU.choosing = true;
@@ -120,7 +120,7 @@ function choosePower(i) {
   const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
   PU.choosing = false; $('puPick').classList.add('hidden');
   if (pw.id === 'shield') { SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(l === 1 ? 'SKÖLD AKTIVERAD!' : `SKÖLD NIVÅ ${l}!`, 2.2, '#5ac8ff'); }
-  if (pw.form) { PU.form = pw.id; document.body.classList.add('hasUfo'); $('tUfo').textContent = pw.id === 'tank' ? 'TANK' : 'UFO'; showMsg((IS_MOBILE ? 'TRYCK ' + $('tUfo').textContent : 'TRYCK F') + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
+  if (pw.form) { document.body.classList.add('has-' + pw.id); showMsg((IS_MOBILE ? 'TRYCK ' + { ufo: 'UFO', tank: 'TANK', spider: 'SPINDEL' }[pw.id] : 'TRYCK ' + FORM_KEYS[pw.id]) + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
   if (pw.id === 'gun') { mountGun(); showMsg(l === 1 ? 'KULSPRUTA MONTERAD!' : `KULSPRUTA NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
   last = performance.now();

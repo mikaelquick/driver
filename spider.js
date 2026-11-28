@@ -37,6 +37,7 @@ function buildSpiderLegs(root, accent = '#c8651c') {
   }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
   const rope3 = new THREE.Line(rg, new THREE.LineBasicMaterial({ color: 0xffffff })); rope3.frustumCulled = false; rope3.visible = false; root.add(rope3);
+  rope3.userData.formExtra = true; for (const L of legs) L.fem.userData.formExtra = L.tib.userData.formExtra = true;
   return { legs, rope3 };
 }
 function initWebs() {

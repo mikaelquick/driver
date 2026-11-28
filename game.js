@@ -877,7 +877,7 @@ function startGame() {
   if (engineSnd) engineSnd.stop();
   engineSnd = null;
   if (AudioSys.ctx) engineSnd = air === 'heli' ? AudioSys.makeRotor(1.1) : AudioSys.makeEngine(eng.cyl, air ? 1.1 : 1);
-  showHelp(air === 'heli' ? 'W/S FRAMÅT & BAKÅT · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK<br>C KAMERA · M LJUD · ESC PAUS' : air ? 'W/S GAS UPP/NER · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK · LYFT ÖVER 100 KM/H<br>C KAMERA · M LJUD · ESC PAUS' : 'W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · C KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS');
+  showHelp(air === 'heli' ? 'W/S FRAMÅT & BAKÅT · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK<br>V KAMERA · M LJUD · ESC PAUS' : air ? 'W/S GAS UPP/NER · A/D SVÄNG<br>SPACE STIG · SHIFT SJUNK · LYFT ÖVER 100 KM/H<br>V KAMERA · M LJUD · ESC PAUS' : 'W/S GAS & BROMS · A/D STYR<br>SPACE HANDBROMS · V KAMERA<br>H TUTA · 2 DYK · M LJUD · ESC PAUS');
   setScreen('play');
   showMsg(air === 'heli' ? 'HÅLL SPACE FÖR ATT LYFTA!' : air ? 'GASA MED W – LYFT MED SPACE!' : 'KÖR!', 2, '#ffe14a');
 }
@@ -1510,9 +1510,11 @@ addEventListener('keydown', e => {
       if (choiceKey(e)) break;
       if (e.code === 'Escape') setScreen('pause');
       if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') e.preventDefault();
-      if (e.code === 'KeyC') camMode = (camMode + 1) % 3;
-      if (e.code === 'KeyF') toggleForm();
-      if (e.code === 'KeyV' && WV.st === 'idle' && !SEA.bossDead) startHippoWave();
+      if (e.code === 'KeyV') camMode = (camMode + 1) % 3;
+      if (e.code === 'KeyF') toggleForm('ufo');
+      if (e.code === 'KeyC') toggleForm('tank');
+      if (e.code === 'KeyX') toggleForm('spider');
+      if (e.code === 'KeyB' && WV.st === 'idle' && !SEA.bossDead) startHippoWave();
       if (e.code === 'KeyH') AudioSys.horn(.3);
       if (e.code === 'Digit2' || e.code === 'Numpad2') toggleDive();
       break;
@@ -1561,7 +1563,9 @@ function stickMove(x, y) {
   };
   btn($('tGas'), 'gas'); btn($('tBrake'), 'brake'); btn($('tUp'), 'up'); btn($('tDn'), 'down'); btn($('tWeb'), 'web'); btn($('tShoot'), 'shoot');
   $('tDive').addEventListener('pointerdown', e => { e.preventDefault(); toggleDive(); });
-  $('tUfo').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm(); });
+  $('tUfo').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('ufo'); });
+  $('tTank').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('tank'); });
+  $('tSpd').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('spider'); });
   $('tPause').addEventListener('click', () => { if (screen === 'play') setScreen('pause'); });
   $('tCam').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
   document.addEventListener('contextmenu', e => { if (IS_MOBILE) e.preventDefault(); });
