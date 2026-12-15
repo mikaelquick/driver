@@ -1,0 +1,3 @@
+- [Svenska](user-swedish.md) — always reply in Swedish; user gives loose feature ideas
+- [Ocean Heat '99](ocean-heat-game.md) — the game: repo/deploy, file order, vehicles, survivor/crown upgrade direction
+- [Arbetssätt](game-workflow.md) — test in Chrome before reporting, commit only on request, script cache gotcha
