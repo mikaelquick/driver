@@ -11,7 +11,7 @@
    Below half HP it gets angry: faster, more breath attacks.
    Test key: J. Otherwise it comes as a random event every ~7-10 min.
    ===================================================================== */
-const KJ_HP = 5000, KJ_NAME = 'MAGMAKOLOSSEN';
+const KJ_HP = 3500, KJ_NAME = 'MAGMAKOLOSSEN';
 // every monster is its own object in KJ.list; models are pooled and reused.
 // Escalation: the longer the round lasts, the more often monsters come, the more of them per attack
 // and the more HP they have — get stronger from the weapon rewards, or lose.
@@ -288,7 +288,7 @@ function updateOneKaiju(K, dt) {
       _kjC.set(p.x, p.y + 1, p.z);
       const seg = _kjB.copy(K.aim).sub(_kjA), t = clamp(_kjC.clone().sub(_kjA).dot(seg) / seg.lengthSq(), 0, 1);
       const dist = _kjC.distanceTo(_kjA.clone().addScaledVector(seg, t));
-      if (dist < 3.6 && wreckT === 0) { hurtPlayer(55 * dt, 1); spawnSpark(p.x, p.y + 1.5, p.z, 6); }
+      if (dist < 3.6 && wreckT === 0) { hurtPlayer(30 * dt, 1); spawnSpark(p.x, p.y + 1.5, p.z, 6); }
     } else K.beam.visible = false;
     if (K.atkT > wind + dur + .6) { K.atk = null; K.atkCD = angry ? rand(2.5, 4) : rand(4, 6.5); }
   } else if (K.atk === 'slam') {
