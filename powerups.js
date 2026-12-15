@@ -54,9 +54,9 @@ function buildPowerups() {
   for (let i = 0; i < CROWN_N; i++) { const m = buildCrownMesh(); scene.add(m); PU.crowns.push({ m, x: 0, y: 0, z: 0, under: false, ph: rand(0, 6) }); }
   // own tracer pool for the player's gun
   const tg = new THREE.BoxGeometry(.08, .08, 2.2); tg.translate(0, 0, -1.1);
-  PU.trIM = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: '#ffe070' }), 40);
+  PU.trIM = new THREE.InstancedMesh(tg, new THREE.MeshBasicMaterial({ color: '#ffe070' }), 96);
   PU.trIM.instanceMatrix.setUsage(THREE.DynamicDrawUsage); PU.trIM.frustumCulled = false; scene.add(PU.trIM);
-  PU.tr = []; for (let i = 0; i < 40; i++) { PU.trIM.setMatrixAt(i, L_ZERO); PU.tr.push({ life: 0 }); }
+  PU.tr = []; for (let i = 0; i < 96; i++) { PU.trIM.setMatrixAt(i, L_ZERO); PU.tr.push({ life: 0 }); }
   PU.ti = 0;
   // picker UI
   document.querySelectorAll('#puCards').forEach(el => el.addEventListener('click', e => { const c = e.target.closest('.puCard'); if (c) choosePower(+c.dataset.i); }));
@@ -84,12 +84,12 @@ function placeCrown(cr, near) {
 function resetPowerups() {
   buildPowerups();
   PU.lvl = {}; PU.choosing = false; LV.lvl = 1; LV.xp = 0; LV.pending = 0; $('puPick').classList.add('hidden');
-  PU.gun = null; PU.weapon = null; PU.wrecks.length = 0;
+  PU.gun = null; PU.weapon = null; PU.weapons = []; PU.bossPickT = 0; PU.bossPicks = 0; PU.wrecks.length = 0;
   resetForms(); resetShield();
   for (const t of PU.tr) t.life = 0;
   for (let i = 0; i < PU.crowns.length; i++) placeCrown(PU.crowns[i], i < 8);
   // every transformation is unlocked from the start
-  for (const k of ['ufo', 'tank', 'spider']) { PU.lvl[k] = 1; document.body.classList.add('has-' + k); }
+  for (const k of ['ufo', 'tank', 'spider', 'robot']) { PU.lvl[k] = 1; document.body.classList.add('has-' + k); }
   spawnWeaponCoins();
   for (const c of traffic) c.hp = 100;
 }
@@ -132,7 +132,7 @@ function updateCoins(dt) {
   for (const c of PU.coins) {
     c.m.rotation.y = Math.atan2(p.x - c.x, p.z - c.z); c.spin.rotation.y = Math.sin(stats.time * 1.6 + c.ph) * .45; c.spin.position.y = Math.sin(stats.time * 2.4 + c.ph) * .25;
     if (Math.hypot(c.x - p.x, c.y - (p.y + 1.2), c.z - p.z) < r) {
-      PU.weapon = c.kind; PU.lvl[c.kind] = 1; mountGun();
+      PU.weapons = [c.kind]; PU.lvl[c.kind] = 1; mountGun();
       for (let k = 0; k < 18; k++) spawnSpark(c.x, c.y, c.z, 6);
       if (AudioSys.ctx) AudioSys.powerUp(1.4);
       showMsg(c.kind === 'shot' ? 'HAGELGEVÄR!' : 'KPIST!', 2, '#ffd84a');
@@ -144,10 +144,11 @@ function updateCoins(dt) {
 }
 // crowns and level-ups upgrade automatically (no menus): weapon first, then the shield
 function autoUpgrade() {
-  if (!PU.weapon) { PU.weapon = 'gun'; PU.lvl.gun = 1; mountGun(); showMsg('KPIST!', 2, '#ffd84a'); for (const o of PU.coins) scene.remove(o.m); PU.coins = []; return; }
-  const wl = PU.lvl[PU.weapon] || 1, sl = PU.lvl.shield || 0;
-  const name = PU.weapon === 'shot' ? 'HAGELGEVÄR' : 'KPIST';
-  if (wl < 5 && (sl >= 3 || wl <= sl + 1)) { PU.lvl[PU.weapon] = wl + 1; mountGun(); showMsg(`${name} NIVÅ ${wl + 1}!`, 2, '#ffd84a'); }
+  if (!PU.weapon) { PU.weapons = ['gun']; PU.lvl.gun = 1; mountGun(); showMsg('KPIST!', 2, '#ffd84a'); for (const o of PU.coins) scene.remove(o.m); PU.coins = []; return; }
+  const kind = [...new Set(PU.weapons)].sort((a, b) => wLvl(a) - wLvl(b))[0];   // the weakest weapon kind gets the level
+  const wl = wLvl(kind), sl = PU.lvl.shield || 0;
+  const name = kind === 'shot' ? 'HAGELGEVÄR' : 'KPIST';
+  if (wl < 5 && (sl >= 3 || wl <= sl + 1)) { PU.lvl[kind] = wl + 1; mountGun(); showMsg(`${name} NIVÅ ${wl + 1}!`, 2, '#ffd84a'); }
   else if (sl < 3) { PU.lvl.shield = sl + 1; SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(sl ? `SKÖLD NIVÅ ${sl + 1}!` : 'SKÖLD!', 2, '#5ac8ff'); }
   else { showMsg('MAXAD!', 1.5, '#ffd84a'); return; }
   if (AudioSys.ctx) AudioSys.powerUp(1.2);
@@ -186,15 +187,40 @@ function openChoice(starter = false) {
   if (typeof resetTouch === 'function') resetTouch();
   if (engineSnd) engineSnd.setVol(0);
 }
+// after every defeated monster: pick one more roof weapon (up to MAX_GUNS, then it levels that weapon up)
+function bossReward() { PU.bossPicks = (PU.bossPicks || 0) + 1; if (!(PU.bossPickT > 0)) PU.bossPickT = 2.6; }
+function openWeaponChoice() {
+  const n = PU.weapons.length, full = n >= MAX_GUNS;
+  PU.opts = ['gun', 'shot'].map(id => {
+    const name = id === 'shot' ? 'HAGELGEVÄR' : 'KPIST', have = PU.weapons.filter(k => k === id).length;
+    return { id, extra: true, name, desc: full ? `Taket är fullt (${MAX_GUNS} vapen). Ger ${name} en nivå till.` : `Montera ${have ? 'en till ' : ''}${name.toLowerCase()} på taket. Du har ${have} st – nu blir det ${have + 1}.` };
+  });
+  PU.sel = 0; PU.choosing = true;
+  $('puPick').classList.remove('starter');
+  $('puCards').innerHTML = PU.opts.map((pw, i) => `<button class="puCard ${i === 0 ? 'on' : ''}" data-i="${i}"><img class="puImg" src="${weaponIcon(pw.id)}"><div class="puName">${pw.name}</div><div class="puLvl">${full ? 'NIVÅ ' + Math.min(5, wLvl(pw.id) + 1) : 'VAPEN ' + (n + 1)}</div><div class="puDesc">${pw.desc}</div><div class="puKey">${IS_MOBILE ? 'TRYCK' : '[' + (i + 1) + ']'}</div></button>`).join('');
+  $('puPick').classList.remove('hidden');
+  for (const k in keys) keys[k] = false;
+  if (typeof resetTouch === 'function') resetTouch();
+  if (engineSnd) engineSnd.setVol(0);
+  showMsg('MONSTER BESEGRAT – VÄLJ ETT VAPEN!', 3, '#ffd84a');
+}
 function markChoice() { document.querySelectorAll('#puCards .puCard').forEach((b, i) => b.classList.toggle('on', i === PU.sel)); }
 function choosePower(i) {
   if (!PU.choosing) return;
   const pw = PU.opts[i]; if (!pw) return;
+  if (pw.extra) { // boss reward: one more gun on the rack
+    PU.choosing = false; $('puPick').classList.add('hidden');
+    const added = addWeapon(pw.id);
+    showMsg(added ? `${pw.name} MONTERAT! (${PU.weapons.length} VAPEN)` : `${pw.name} NIVÅ ${wLvl(pw.id)}!`, 2.4, '#ffd84a');
+    if (AudioSys.ctx) AudioSys.powerUp(1.4);
+    last = performance.now();
+    return;
+  }
   const l = (PU.lvl[pw.id] || 0) + 1; PU.lvl[pw.id] = l;
   PU.choosing = false; $('puPick').classList.add('hidden');
   if (pw.id === 'shield') { SHIELD.charge = shieldCap(); SHIELD.down = false; SHIELD.flash = 1; document.body.classList.add('hasShield'); showMsg(l === 1 ? 'SKÖLD AKTIVERAD!' : `SKÖLD NIVÅ ${l}!`, 2.2, '#5ac8ff'); }
-  if (pw.form) { document.body.classList.add('has-' + pw.id); showMsg((IS_MOBILE ? 'TRYCK ' + { ufo: 'UFO', tank: 'TANK', spider: 'SPINDEL' }[pw.id] : 'TRYCK ' + FORM_KEYS[pw.id]) + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
-  if (pw.weapon) { PU.weapon = pw.id; mountGun(); showMsg(l === 1 ? pw.name + ' MONTERAT!' : `${pw.name} NIVÅ ${l}!`, 2.2, '#ffd84a'); }
+  if (pw.form) { document.body.classList.add('has-' + pw.id); showMsg((IS_MOBILE ? 'TRYCK ' + { ufo: 'UFO', tank: 'TANK', spider: 'SPINDEL', robot: 'ROBOT' }[pw.id] : 'TRYCK ' + FORM_KEYS[pw.id]) + ' FÖR ' + pw.name + '!', 3, FORMS[pw.id].col); }
+  if (pw.weapon) { PU.weapons = [pw.id]; mountGun(); showMsg(l === 1 ? pw.name + ' MONTERAT!' : `${pw.name} NIVÅ ${l}!`, 2.2, '#ffd84a'); }
   if (AudioSys.ctx) AudioSys.powerUp(1.4);
   last = performance.now();
 }
@@ -245,23 +271,40 @@ function buildTurret(shot) {
   for (const m of [base, ...yaw.children]) if (m.isMesh) m.userData.noHit = true;
   return { root, yaw, pitch, flash, tip, band };
 }
-const wLvl = () => PU.lvl[PU.weapon] || 1;
+// several roof weapons can be owned (e.g. 2 shotguns or 2 machine guns): PU.weapons lists their kinds,
+// each kind has one level shared by all guns of that kind. They sit side by side on one rack (PU.gun.root)
+// that the transformations move around; every turret aims and fires on its own.
+const MAX_GUNS = 4;
+const wLvl = (kind = PU.weapon) => PU.lvl[kind] || 1;
+const RACK = [[[0, 0]], [[-.4, 0], [.4, 0]], [[-.4, .4], [.4, .4], [0, -.45]], [[-.4, .4], [.4, .4], [-.4, -.45], [.4, -.45]]];
 function mountGun() {
   const p = player;
-  if (!PU.weapon) PU.weapon = 'gun';
-  if (PU.gun && PU.gun.owner === p && PU.gun.kind === PU.weapon) { PU.gun.lvlBand.scale.x = 1 + wLvl() * .25; return; }
+  if (!PU.weapons || !PU.weapons.length) PU.weapons = [PU.weapon || 'gun'];
+  PU.weapon = PU.weapons[0];
+  const sig = PU.weapons.join(',');
+  if (PU.gun && PU.gun.owner === p && PU.gun.sig === sig) { for (const T of PU.gun.turrets) T.lvlBand.scale.x = 1 + wLvl(T.kind) * .25; return; }
   if (PU.gun) PU.gun.root.parent && PU.gun.root.parent.remove(PU.gun.root);
-  const shot = PU.weapon === 'shot';
   const [parent, x, y, z, s] = gunMount(p);
-  const { root, yaw, pitch, flash, tip, band } = buildTurret(shot);
-  root.position.set(x, y, z); root.scale.setScalar(s); parent.add(root);
-  PU.gun = { owner: p, kind: PU.weapon, root, yaw, pitch, flash, tip, cd: 0, target: null, scanT: 0, idleT: 0, lvlBand: band, burst: 0 };
-  band.scale.x = 1 + wLvl() * .25;
+  const root = new THREE.Group(); root.position.set(x, y, z); root.scale.setScalar(s); parent.add(root);
+  const slots = RACK[Math.min(MAX_GUNS, PU.weapons.length) - 1];
+  const turrets = PU.weapons.slice(0, MAX_GUNS).map((kind, i) => {
+    const T = buildTurret(kind === 'shot');
+    T.root.position.set(slots[i][0], 0, slots[i][1]); root.add(T.root);
+    T.band.scale.x = 1 + wLvl(kind) * .25;
+    return { kind, root: T.root, yaw: T.yaw, pitch: T.pitch, flash: T.flash, tip: T.tip, lvlBand: T.band, cd: i * .05, target: null, scanT: i * .07, idleT: i, kick: 0 };
+  });
+  PU.gun = { owner: p, sig, root, turrets };
+}
+function addWeapon(kind) {
+  if (!PU.weapons) PU.weapons = [];
+  if (PU.weapons.length >= MAX_GUNS) { PU.lvl[kind] = Math.min(5, (PU.lvl[kind] || 1) + 1); mountGun(); return false; }
+  PU.weapons.push(kind); if (!PU.lvl[kind]) PU.lvl[kind] = 1;
+  mountGun(); return true;
 }
 const _pw = new THREE.Vector3(), _pl = new THREE.Vector3(), _pq = new THREE.Quaternion(), _pz = new THREE.Vector3(0, 0, 1), _pm = new THREE.Matrix4(), _ps = new THREE.Vector3(1, 1, 1);
-function gunStats() {
-  const l = wLvl();
-  if (PU.weapon === 'shot') return { shot: true, range: 42 + l * 6, rate: .95 / (1 + (l - 1) * .22), dmg: 9 + l * 3, pellets: 6 + l, acc: .85 };
+function gunStats(kind) {
+  const l = wLvl(kind);
+  if (kind === 'shot') return { shot: true, range: 42 + l * 6, rate: .95 / (1 + (l - 1) * .22), dmg: 9 + l * 3, pellets: 6 + l, acc: .85 };
   return { range: 70 + l * 12, rate: .13 / (1 + (l - 1) * .35), dmg: 8 + l * 3, acc: .68 + l * .05 };
 }
 function clearShot(ax, ay, az, bx, by, bz) {
@@ -277,43 +320,57 @@ function targetPos(t, out) {
   if (t === PH) return out.set(PH.x, PH.y + 1.2, PH.z);
   if (t.hippo) return out.set(t.x, t.y + 1.3 * t.s, t.z);
   if (t.mutant) return out.set(t.x, t.y + 1.6 * t.s, t.z);
+  if (t.kaiju) return kaijuAim(t, out);
   if (t.seaFoe) return out.set(t.x, t.y + (t === SEA.boss ? 0 : .4), t.z);
   if (t.rival || t.beast || t.saucer) return rivalTargetPos(t, out);
   return out.set(t.x, groundH(t.x, t.z) + 1.0, t.z);
 }
-function findTarget(G, st) {
+// taken = targets other turrets already shoot at: prefer something else when there is a choice
+function findTarget(G, st, taken) {
   const p = player;
   G.tip.getWorldPosition(_pw);
-  let best = null, bd = st.range;
   const cand = traffic.filter(c => c.mode === 'chase');
   if (PH.st === 'chase') cand.push(PH);
   for (const f of seaTargets(p.x, p.z, st.range)) cand.push(f);
+  for (const f of kaijuTargets(p.x, p.z, st.range)) cand.push(f);
   for (const f of rivalTargets(p.x, p.z, st.range)) cand.push(f);
   { const ms = mutantTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, ms.length); i++) cand.push(ms[i]); }
   { const hs = hippoTargets(p.x, p.z, st.range).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z)); for (let i = 0; i < Math.min(8, hs.length); i++) cand.push(hs[i]); }
+  let best = null, bd = st.range, free = null, fd = st.range;
   for (const c of cand) {
     targetPos(c, _pl);
     const d = _pl.distanceTo(_pw);
-    if (d < bd && clearShot(_pw.x, _pw.y, _pw.z, _pl.x, _pl.y, _pl.z)) { bd = d; best = c; }
+    if (d >= bd && d >= fd) continue;
+    if (!clearShot(_pw.x, _pw.y, _pw.z, _pl.x, _pl.y, _pl.z)) continue;
+    if (d < bd) { bd = d; best = c; }
+    if (d < fd && !(taken && taken.includes(c))) { fd = d; free = c; }
   }
-  void p;
-  return best;
+  return free || best;
+}
+function targetGone(t) {
+  if (!t) return true;
+  if (t.kaiju) return t.st !== 'fight';
+  if (t.rival || t.beast || t.saucer) return !rivalTargetAlive(t);
+  if (t.seaFoe) return t === SEA.boss ? t.st !== 'fight' : (t.st !== 'patrol' && t.st !== 'hunt');
+  if (t.mutant) return t.st !== 'roam' && t.st !== 'chase';
+  if (t.hippo) return t.st !== 'run' && t.st !== 'retreat';
+  if (t === PH) return PH.st !== 'chase';
+  return t.mode !== 'chase';
 }
 function updateGun(dt) {
-  const G = PU.gun, p = player;
-  if (!G || G.owner !== p) return;
-  const st = gunStats();
-  G.scanT -= dt;
-  if (G.scanT <= 0) {
-    G.scanT = .2;
-    G.target = wreckT > 0 ? null : findTarget(G, st);
+  const R = PU.gun, p = player;
+  if (!R || R.owner !== p) return;
+  const taken = [];
+  for (const G of R.turrets) {
+    const st = gunStats(G.kind);
+    G.scanT -= dt;
+    if (G.scanT <= 0) { G.scanT = .2; G.target = wreckT > 0 ? null : findTarget(G, st, taken); }
+    if (targetGone(G.target)) G.target = null;
+    if (G.target) taken.push(G.target);
+    fireTurret(G, st, dt);
   }
-  if (G.target && (G.target.rival || G.target.beast || G.target.saucer)) { if (!rivalTargetAlive(G.target)) G.target = null; }
-  else if (G.target && G.target.seaFoe) { if (G.target === SEA.boss ? G.target.st !== 'fight' : (G.target.st !== 'patrol' && G.target.st !== 'hunt')) G.target = null; }
-  else if (G.target && G.target.mutant) { if (G.target.st !== 'roam' && G.target.st !== 'chase') G.target = null; }
-  else if (G.target && G.target.hippo) { if (G.target.st !== 'run' && G.target.st !== 'retreat') G.target = null; }
-  else if (G.target && G.target !== PH && G.target.mode !== 'chase') G.target = null;
-  if (G.target === PH && PH.st !== 'chase') G.target = null;
+}
+function fireTurret(G, st, dt) {
   G.flash.visible = false;
   if (!G.target) { // idle: slowly sweep around
     G.idleT += dt;
@@ -323,7 +380,7 @@ function updateGun(dt) {
   }
   // aim (lead the target a little)
   const t = G.target; targetPos(t, _pl);
-  const tvx = t === PH ? PH.vx : (t.hippo || t.mutant) ? Math.sin(t.h) * 9 : (t.vx || 0), tvz = t === PH ? PH.vz : (t.hippo || t.mutant) ? Math.cos(t.h) * 9 : (t.vz || 0);
+  const tvx = t === PH ? PH.vx : (t.hippo || t.mutant) ? Math.sin(t.h) * 9 : t.kaiju ? 0 : (t.vx || 0), tvz = t === PH ? PH.vz : (t.hippo || t.mutant) ? Math.cos(t.h) * 9 : t.kaiju ? 0 : (t.vz || 0);
   G.tip.getWorldPosition(_pw);
   const tt = _pl.distanceTo(_pw) / 260; _pl.x += tvx * tt; _pl.z += tvz * tt;
   const local = G.root.worldToLocal(_pl.clone());
@@ -348,6 +405,7 @@ function updateGun(dt) {
 }
 function damageTarget(t, dmg, x, y, z) {
   for (let k = 0; k < 5; k++) spawnSpark(x, y, z, 5);
+  if (t.kaiju) { kaijuHurt(t, dmg); return; }
   if (t.mutant) { mutantHurt(t, dmg * 1.3, (t.x - player.x) * .04, (t.z - player.z) * .04); return; }
   if (t.seaFoe) { seaFoeHurt(t, dmg, t.x - player.x, t.z - player.z); return; }
   if (t.hippo) { hippoHurt(t, dmg * 1.4, (t.x - player.x) * .05, (t.z - player.z) * .05); return; }
@@ -394,6 +452,7 @@ function updatePuTracers(dt) {
 function updatePowerups(dt) {
   const p = player, T = stats.time;
   if (LV.pending > 0 && (LV.delay -= dt) <= 0) { LV.pending--; LV.delay = .8; autoUpgrade(); }
+  if (PU.bossPickT > 0 && (PU.bossPickT -= dt) <= 0) { if (wreckT === 0 && PU.bossPicks > 0) { PU.bossPicks--; openWeaponChoice(); if (PU.bossPicks > 0) PU.bossPickT = .8; } }
   { const xb = $('xpBar'); if (xb) { xb.style.width = (LV.xp / xpNeed() * 100) + '%'; $('lvlTxt').textContent = 'NIVÅ ' + LV.lvl; } }
   const pickR = p.air ? 6 : p.spider ? 4.5 : 4;
   for (const cr of PU.crowns) {

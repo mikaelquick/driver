@@ -214,6 +214,7 @@ function drawBigMap() {
   const blink = Math.floor(performance.now() / 200) % 2;
   for (const t of traffic) if (t.police && t.mode === 'chase') { g.fillStyle = blink ? '#ff2020' : '#2060ff'; g.fillRect(t.x - px(5), t.z - px(5), px(10), px(10)); }
   drawRivalsBig(g, px);
+  drawKaijuBig(g, px);
   // waypoint flag
   if (ROUTE.wp) {
     const { x, z } = ROUTE.wp;

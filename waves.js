@@ -123,7 +123,7 @@ function endWave(won) {
 function updateWaves(dt) {
   WV.frame++;
   if (WV.st === 'idle') {
-    if (NK.active) return;   // a nuclear leak is going on
+    if (NK.active || kaijuActive()) return;   // a nuclear leak or the giant monster is going on
     WV.nextT -= dt;
     // next event: hippos from the sea (until the Kraken is dead) or a leaking nuclear plant
     if (WV.nextT <= 0) { const r = Math.random(); if (!SEA.bossDead && r < .35) startHippoWave('hippo'); else if (!SEA.bossDead && r < .7) startHippoWave('croc'); else startNuke(); }

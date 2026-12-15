@@ -5,11 +5,14 @@
      ufo  : flying saucer with a glass dome
      tank : heavy tank with tracks, turret and a cannon (SPACE fires)
      spider: giant spider body + 8 IK legs (spider.js does the moving)
+     robot : walking transformer — the car stands up on end and becomes the
+             chest (hood/roof facing forward), with legs, arms and a head
    ===================================================================== */
 const FORM_DUR = .95;
 const _uv = new THREE.Vector3(), _umi = new THREE.Matrix4();
 const isUfo = p => !!(p.form && p.form.kind === 'ufo');
 const isTank = p => !!(p.form && p.form.kind === 'tank');
+const isRobot = p => !!(p.form && p.form.kind === 'robot');
 
 // ---------------------------------------------------------------- shape mappers (tilt space)
 function ufoShape(B) {
@@ -102,10 +105,64 @@ function spiderExtras(S, extra) {
   extra.add(new THREE.Mesh(merge(P), M.vc)); extra.add(new THREE.Mesh(merge(G), M.glow));
   return { gunPos: [0, .52, .3], gunFlip: false };
 }
+// transformer: the car body stands on its tail and becomes the chest
+function robotShape(B) {
+  const CW = clamp(B.hw * 1.05, 1.0, 1.35), y0 = 2.6, y1 = 4.4, D = .55;
+  return {
+    R: 2.6, CW, y1, hipY: 2.4, shY: 4.1,
+    map(nx, nz, f, out) {
+      const t = (clamp(nz, -1, 1) + 1) / 2;   // rear of the car = waist, front = top of the chest
+      return out.set(clamp(nx, -1.1, 1.1) * CW * (.78 + .22 * t), y0 + t * (y1 - y0), (f - .5) * 2 * D * (.8 + .2 * t));
+    },
+  };
+}
+function robotExtras(S, extra) {
+  const { CW, y1, hipY, shY } = S, col = (player && player.color) || '#c0c4c8', dark = '#2a2c30', steel = '#8a9098', tire = '#141414';
+  const part = (P, mat) => { const m = new THREE.Mesh(merge(P), mat); if (SHADOWS) m.castShadow = true; return m; };
+  // pelvis
+  const PV = []; boxPart(PV, CW * 1.5, .55, .8, 0, hipY + .05, 0, dark); boxPart(PV, CW * .8, .3, .86, 0, hipY + .3, 0, steel);
+  extra.add(part(PV, M.vc));
+  // legs: hip pivot -> thigh, knee pivot -> shin with a car wheel + foot
+  const legs = [];
+  for (const s of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(s * .58, hipY, 0); extra.add(hip);
+    const T = []; boxPart(T, .66, 1.2, .74, 0, -.6, 0, col); boxPart(T, .4, .3, .5, 0, -.05, 0, dark);
+    hip.add(part(T, M.vc));
+    const knee = new THREE.Group(); knee.position.y = -1.2; hip.add(knee);
+    const K = []; boxPart(K, .7, 1.0, .8, 0, -.5, 0, steel); boxPart(K, .5, .3, .2, 0, -.1, .45, dark);
+    boxPart(K, .78, .26, 1.15, 0, -1.07, .15, dark); boxPart(K, .6, .14, .4, 0, -.9, .55, col);
+    const w = new THREE.CylinderGeometry(.4, .4, .3, 12); w.rotateZ(Math.PI / 2); w.translate(s * .5, -.42, -.1); K.push({ g: w, c: tire });
+    const hub = new THREE.CylinderGeometry(.18, .18, .32, 8); hub.rotateZ(Math.PI / 2); hub.translate(s * .52, -.42, -.1); K.push({ g: hub, c: '#b8bcc0' });
+    knee.add(part(K, M.vc));
+    legs.push({ hip, knee, s });
+  }
+  // arms: shoulder pivot -> upper arm, elbow pivot -> forearm + fist
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(s * (CW + .38), shY, 0); extra.add(sh);
+    const A = []; boxPart(A, .78, .55, .9, s * .05, .1, 0, col); boxPart(A, .42, 1.0, .46, 0, -.6, 0, dark);
+    sh.add(part(A, M.vc));
+    const el = new THREE.Group(); el.position.y = -1.1; sh.add(el);
+    const F = []; boxPart(F, .52, .95, .58, 0, -.45, 0, col); boxPart(F, .48, .42, .5, 0, -1.08, .02, steel);
+    const w = new THREE.CylinderGeometry(.3, .3, .2, 10); w.rotateZ(Math.PI / 2); w.translate(s * .34, -.35, 0); F.push({ g: w, c: tire });
+    el.add(part(F, M.vc));
+    arms.push({ sh, el, s });
+  }
+  // head with a glowing visor
+  const head = new THREE.Group(); head.position.set(0, y1 + .05, -.05); extra.add(head);
+  const H = []; boxPart(H, .3, .2, .3, 0, .08, 0, dark); boxPart(H, .66, .62, .62, 0, .45, 0, steel);
+  boxPart(H, .16, .36, .5, 0, .86, 0, col); boxPart(H, .1, .5, .2, .38, .6, -.05, col); boxPart(H, .1, .5, .2, -.38, .6, -.05, col);
+  boxPart(H, .05, .4, .05, .3, 1.0, -.15, '#111'); boxPart(H, .05, .4, .05, -.3, 1.0, -.15, '#111');
+  head.add(part(H, M.vc));
+  const G = []; boxPart(G, .54, .13, .06, 0, .52, .32, '#30e8ff');
+  head.add(new THREE.Mesh(merge(G), M.glow));
+  return { legs, arms, head, ph: 0, gunPos: [CW + .4, shY + .42, -.05], gunFlip: false };
+}
 const FORMS = {
   ufo: { shape: ufoShape, extras: ufoExtras, name: 'RYMDSKEPP', col: '#30e8ff' },
   tank: { shape: tankShape, extras: tankExtras, name: 'TANK', col: '#9adf5a' },
   spider: { shape: spiderShape, extras: spiderExtras, name: 'SPINDEL', col: '#ff3b3b' },
+  robot: { shape: robotShape, extras: robotExtras, name: 'TRANSFORMER', col: '#ffb02a' },
 };
 
 // ---------------------------------------------------------------- morph setup
@@ -165,11 +222,11 @@ function applyMorph(U, t) {
 }
 
 // ---------------------------------------------------------------- toggle
-const FORM_KEYS = { ufo: 'F', tank: 'C', spider: 'X' };
+const FORM_KEYS = { ufo: 'F', tank: 'C', spider: 'X', robot: 'Q' };
 function formUI(kind) {
   const b = document.body.classList;
-  b.toggle('flying', kind === 'ufo' || (!kind && !!player.air)); b.toggle('tankForm', kind === 'tank'); b.toggle('spider', kind === 'spider' && player.spider);
-  $('tUp').textContent = kind === 'tank' ? 'ELD' : player.spider ? 'HOPP' : 'UPP';
+  b.toggle('flying', kind === 'ufo' || (!kind && !!player.air)); b.toggle('tankForm', kind === 'tank' || kind === 'robot'); b.toggle('spider', kind === 'spider' && player.spider);
+  $('tUp').textContent = kind === 'tank' ? 'ELD' : kind === 'robot' || player.spider ? 'HOPP' : 'UPP';
 }
 function formSound(kind) {
   if (!AudioSys.ctx) return;
@@ -178,7 +235,7 @@ function formSound(kind) {
   if (kind !== 'ufo' && PU.ufoSnd) PU.ufoSnd.setVol(0);
   if (kind !== 'tank' && PU.tankSnd) PU.tankSnd.setVol(0);
 }
-// F = UFO, C = tank, X = spider. Same key again turns back; another key switches form
+// F = UFO, C = tank, X = spider, Q = transformer. Same key again turns back; another key switches form
 // (UFO <-> tank morph straight into each other; the spider goes via the vehicle).
 function toggleForm(kind) {
   const p = player;
@@ -189,7 +246,7 @@ function toggleForm(kind) {
   if (u.st !== 'on') return;
   if (u.kind === kind) return leaveForm(p);
   if (u.kind === 'spider' || kind === 'spider') { if (leaveForm(p) !== false) p.form.next = kind; return; }
-  if (kind === 'tank' && p.wmode === 'under') { showMsg('UPP TILL YTAN FÖRST!', 1.4, '#ffe14a'); return; }
+  if ((kind === 'tank' || kind === 'robot') && p.wmode === 'under') { showMsg('UPP TILL YTAN FÖRST!', 1.4, '#ffe14a'); return; }
   const Ua = u.U, Ub = prepForm(p, kind);
   Object.assign(u, { kind, st: 'swap', t: 0, U: Ub, from: Ua, vy: 0 });
   formUI(kind); formSound(kind);
@@ -197,7 +254,7 @@ function toggleForm(kind) {
   showMsg('TRANSFORMERAR!', 1.2, FORMS[kind].col);
 }
 function startForm(p, kind) {
-  if (p.wmode === 'under' && kind === 'tank') { showMsg('UPP TILL YTAN FÖRST!', 1.4, '#ffe14a'); return; }
+  if (p.wmode === 'under' && (kind === 'tank' || kind === 'robot')) { showMsg('UPP TILL YTAN FÖRST!', 1.4, '#ffe14a'); return; }
   const U = prepForm(p, kind);
   p.form = { kind, st: 'in', t: 0, U, vy: 0, L0: p.L, W0: p.W, mass0: p.mass, cd: 0, prevFire: true };
   p.vy = 0;
@@ -239,16 +296,16 @@ function formFloor(x, z, y) {
 
 // ---------------------------------------------------------------- physics
 function updateForm(p, inp, dt) {
-  const u = p.form, floor = (p.form.kind === 'ufo' ? ufoFloor : formFloor)(p.x, p.z, p.y), tank = u.kind === 'tank' || u.kind === 'spider';
+  const u = p.form, floor = (p.form.kind === 'ufo' ? ufoFloor : formFloor)(p.x, p.z, p.y), tank = u.kind === 'tank' || u.kind === 'spider' || u.kind === 'robot';
   if (u.kind === 'spider' && u.st === 'on') { updateSpider(p, inp, dt); return; }
   if (u.st === 'swap') {
     u.t += dt / FORM_DUR;
     p.vx *= Math.exp(-3 * dt); p.vz *= Math.exp(-3 * dt); p.x += p.vx * dt; p.z += p.vz * dt;
-    if (u.kind === 'tank') { if (p.y > floor + .05) { u.vy -= 25 * dt; p.y = Math.max(floor, p.y + u.vy * dt); } else { p.y = floor; u.vy = 0; } }
+    if (u.kind === 'tank' || u.kind === 'robot') { if (p.y > floor + .05) { u.vy -= 25 * dt; p.y = Math.max(floor, p.y + u.vy * dt); } else { p.y = floor; u.vy = 0; } }
     else p.y += (Math.max(p.y, floor + 1.5) - p.y) * Math.min(1, dt * 2);
     if (u.t >= 1) {
       u.t = 1; u.st = 'on'; u.from.extra.visible = false; u.from = null; u.vy = 0;
-      if (u.kind === 'tank') { p.L = u.U.S.TL * 2; p.W = u.U.S.TW * 2 + .6; p.mass = 8; p.vf = 0; } else { p.L = u.L0; p.W = u.W0; p.mass = u.mass0; }
+      if (u.kind === 'tank') { p.L = u.U.S.TL * 2; p.W = u.U.S.TW * 2 + .6; p.mass = 8; p.vf = 0; } else if (u.kind === 'robot') robotDims(p); else { p.L = u.L0; p.W = u.W0; p.mass = u.mass0; }
       showMsg(FORMS[u.kind].name + '!', 1.6, FORMS[u.kind].col);
     }
     p.wmode = u.kind === 'ufo' ? 'air' : (p.y - floor > 1.2 ? 'air' : 'land'); p.vf = Math.hypot(p.vx, p.vz); p.load = 0;
@@ -264,11 +321,13 @@ function updateForm(p, inp, dt) {
     if (u.st === 'in' && u.t >= 1) {
       u.t = 1; u.st = 'on'; showMsg(FORMS[u.kind].name + '!', 1.6, FORMS[u.kind].col);
       if (u.kind === 'tank') { p.L = u.U.S.TL * 2; p.W = u.U.S.TW * 2 + .6; p.mass = 8; p.vf = 0; }
+      if (u.kind === 'robot') robotDims(p);
       if (u.kind === 'spider') { spiderOn(p, u.U); if (PU.gun && PU.gun.owner === p) PU.gun.root.position.set(...u.U.gunPos); return; }
     }
     if (u.st === 'out' && u.t <= 0) { endForm(p); return; }
     p.vf = Math.hypot(p.vx, p.vz);
   } else if (u.kind === 'tank') updateTank(p, inp, dt, floor);
+  else if (u.kind === 'robot') updateRobot(p, inp, dt, floor);
   else updateUfo(p, inp, dt);
   p.x = clamp(p.x, WX0 + 4, WATER_X + 676); p.z = clamp(p.z, WZ0 + 4, WZ1 - 4);
   if (u.kind === 'ufo' || (u.kind === 'spider' && u.st !== 'on')) { p.vf = Math.hypot(p.vx, p.vz); p.wmode = u.kind === 'ufo' ? (p.y < -.8 && p.x > WATER_X ? 'under' : 'air') : 'land'; p.rpm = 900 + p.vf * 60; }
@@ -327,6 +386,54 @@ function updateTank(p, inp, dt, floor) {
   const fire = !!(keys.Space || touch.up);
   if (fire && !u.prevFire && u.cd <= 0 && u.st === 'on') fireShell(p);
   u.prevFire = fire;
+}
+const ROBOT_TOP = 40;   // speed cap (m/s) for the transformer's sprint
+function robotDims(p) { p.L = 2.2; p.W = 2.2; p.mass = 5; p.vf = 0; }
+// transformer: walks/runs (W/S), turns on the spot (A/D), jumps on SPACE, can't swim
+function updateRobot(p, inp, dt, floor) {
+  const u = p.form, U = u.U;
+  if (p.y > floor + .05 || u.vy > 0) {
+    u.vy -= 28 * dt; p.y += u.vy * dt;
+    if (p.y <= floor) { if (u.vy < -13) { shake = Math.min(1.2, shake + .6); AudioSys.crash(14); for (let k = 0; k < 6; k++) emitSmoke(p.x + rand(-1.5, 1.5), floor + .3, p.z + rand(-1.5, 1.5), false); } p.y = floor; u.vy = 0; }
+  } else { p.y += (floor - p.y) * Math.min(1, dt * 14); u.vy = 0; }
+  const grounded = p.y - floor < .1;
+  p.h += inp.steer * 2.3 * dt;
+  // running builds up: the longer W is held the faster it goes (8 -> ROBOT_TOP in ~5 s), reset on release/crash
+  u.runT = inp.thr ? (u.runT || 0) + dt : 0;
+  const want = inp.thr ? Math.min(ROBOT_TOP, 8 + u.runT * 6) : inp.brk ? -8 : 0;
+  p.vf += clamp(want - p.vf, -20 * dt, (want ? 16 : 20) * dt);
+  const fx = Math.sin(p.h), fz = Math.cos(p.h);
+  const nx = p.x + fx * p.vf * dt, nz = p.z + fz * p.vf * dt, g = groundH(nx, nz);
+  if (nx > WATER_X && g < -2.2) { p.vf = 0; if (!u.wetMsg) { showMsg('ROBOTEN KAN INTE SIMMA!', 1.6, '#ffe14a'); u.wetMsg = true; } }
+  else { p.x = nx; p.z = nz; u.wetMsg = false; }
+  const res = pushCircle(p.x, p.z, 1.25, p.y + 1.2);
+  if (res.hit) { if (Math.abs(p.vf) > 8) { AudioSys.crash(Math.abs(p.vf) * .6); shake = Math.min(1, shake + .2); } p.vf *= .4; u.runT = 0; p.x = res.x; p.z = res.z; }
+  p.vx = fx * p.vf; p.vz = fz * p.vf;
+  const jump = !!(keys.Space || touch.up);
+  if (jump && !u.prevFire && grounded && u.st === 'on') { u.vy = 12.5; if (AudioSys.ctx) AudioSys.morph(true); }
+  u.prevFire = jump;
+  // heavy footsteps
+  const step = Math.floor(U.ph / Math.PI);
+  if (grounded && step !== U.lastStep && Math.abs(p.vf) > 1.5) { if (AudioSys.ctx) AudioSys.crash(2.5); if (Math.abs(p.vf) > 10) shake = Math.min(.25, shake + .08); }
+  U.lastStep = step;
+}
+function updateRobotVisual(p, U, e, dt) {
+  const o = p.obj, floor = formFloor(p.x, p.z, p.y), air = p.y - floor > .3, sp = Math.abs(p.vf);
+  U.ph += dt * (sp > .3 ? 2.6 + Math.min(sp, 30) * .36 : 0) * (p.vf < 0 ? -1 : 1);
+  const amp = air ? 0 : Math.min(1, sp / 9) * .75 * e, idle = Math.sin(stats.time * 2) * .04;
+  for (let i = 0; i < 2; i++) {
+    const L = U.legs[i], A = U.arms[i], ph = U.ph + i * Math.PI;
+    const hipT = air ? -.55 : -Math.sin(ph) * amp, kneeT = air ? 1.0 : Math.max(0, Math.sin(ph + Math.PI / 2)) * amp * 1.5;
+    L.hip.rotation.x += (hipT - L.hip.rotation.x) * Math.min(1, dt * 14);
+    L.knee.rotation.x += (kneeT - L.knee.rotation.x) * Math.min(1, dt * 14);
+    const shT = air ? -1.2 : Math.sin(ph) * amp * .9 + idle, elT = air ? -.4 : -.3 - amp * .5;
+    A.sh.rotation.x += (shT - A.sh.rotation.x) * Math.min(1, dt * 12);
+    A.sh.rotation.z = A.s * (air ? .35 : .08);
+    A.el.rotation.x += (elT - A.el.rotation.x) * Math.min(1, dt * 12);
+  }
+  U.head.rotation.y = Math.sin(stats.time * .7) * .15 * (1 - amp);
+  o.tilt.rotation.x = clamp(p.vf / 15, -1, 1) * .12 * e; o.tilt.rotation.z = 0;
+  o.tilt.position.set(0, -Math.abs(Math.sin(U.ph)) * .14 * amp, 0);
 }
 function endForm(p) {
   const u = p.form, U = u.U;
@@ -387,6 +494,7 @@ function explode(x, y, z, owner) {
   for (const h of hippoTargets(x, z, R + 2)) { const dd = Math.hypot(h.x - x, h.z - z); if (dd < R + 2) hippoHurt(h, 260 * (1 - dd / (R + 2)) + 40, (h.x - x) / (dd || 1) * 14, (h.z - z) / (dd || 1) * 14); }
   if (PH.st === 'chase' && Math.hypot(PH.x - x, PH.y - y, PH.z - z) < 14) { leavePoliceHeli('HELIKOPTERN TRÄFFAD – DEN FLYR!'); }
   rivalsBlast(x, y, z, R, owner);
+  kaijuBlast(x, y, z, R, byP);
 }
 function updateShells(dt) {
   for (let i = SHELLS.length - 1; i >= 0; i--) {
@@ -401,6 +509,7 @@ function updateShells(dt) {
       if (!boom) for (const m of mutantTargets(s.x, s.z, 2.5)) if (Math.abs(s.y - m.y - 1.5) < 2) { boom = true; break; }
       if (!boom) for (const h of hippoTargets(s.x, s.z, 3)) if (Math.abs(s.y - h.y - 1.2) < 2.2) { boom = true; break; }
       if (!boom && rivalShellHit(s.x, s.y, s.z, s.owner)) boom = true;
+      if (!boom && (!s.owner || s.owner === player) && kaijuHit(s.x, s.y, s.z)) boom = true;
     }
     s.m.position.set(s.x, s.y, s.z);
     if (boom) { if (s.x > WATER_X && groundH(s.x, s.z) < 0 && s.y < .5) { splashBurst(s.x, s.z, 20); AudioSys.splash(.6); } else explode(s.x, s.y, s.z, s.owner); scene.remove(s.m); s.m.geometry.dispose(); SHELLS.splice(i, 1); }
@@ -430,6 +539,8 @@ function updateFormVisual(p, dt) {
   o.tilt.rotation.y = tr ? Math.sin(e * Math.PI) * 2.2 : 0;
   if (u.kind === 'spider') {
     o.tilt.rotation.x = 0; o.tilt.rotation.z = 0; o.tilt.position.set(0, SP_BH * e + (1 - e) * 0, 0);
+  } else if (u.kind === 'robot') {
+    updateRobotVisual(p, U, e, dt);
   } else if (tank) {
     // follow the terrain slope, recoil after a shot
     const fx = Math.sin(p.h), fz = Math.cos(p.h), L = 2.5;

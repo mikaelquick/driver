@@ -202,9 +202,9 @@ body.flying #tUp,body.flying #tDn{display:flex}
 #tWeb{width:80px;height:80px;bottom:236px;font-size:11px}#tShoot{width:62px;height:62px;bottom:164px;right:calc(138px + env(safe-area-inset-right));font-size:7px;flex-direction:column;line-height:1.5;text-align:center}
 body.spider #tWeb,body.spider #tShoot{display:flex}
 #tUfo{width:62px;height:62px;right:calc(120px + env(safe-area-inset-right));bottom:250px;background:radial-gradient(circle at 35% 35%,#c8fbff,#1aa0c8);box-shadow:0 0 16px rgba(48,232,255,.6);font-size:9px;display:none}
-#tTank,#tSpd{width:62px;height:62px;right:calc(120px + env(safe-area-inset-right));background:radial-gradient(circle at 35% 35%,#d0f0a0,#4a8a20);box-shadow:0 0 16px rgba(150,230,90,.6);font-size:9px;display:none;flex-direction:column;line-height:1.4;text-align:center}
-#tTank{bottom:320px}#tSpd{bottom:390px;background:radial-gradient(circle at 35% 35%,#ffb0a0,#a02020)}
-body.has-ufo #tUfo,body.has-tank #tTank,body.has-spider #tSpd{display:flex}
+#tTank,#tSpd,#tRobot{width:62px;height:62px;right:calc(120px + env(safe-area-inset-right));background:radial-gradient(circle at 35% 35%,#d0f0a0,#4a8a20);box-shadow:0 0 16px rgba(150,230,90,.6);font-size:9px;display:none;flex-direction:column;line-height:1.4;text-align:center}
+#tTank{bottom:320px}#tRobot{bottom:460px;background:radial-gradient(circle at 35% 35%,#ffe0a0,#c07010)}#tSpd{bottom:390px;background:radial-gradient(circle at 35% 35%,#ffb0a0,#a02020)}
+body.has-ufo #tUfo,body.has-tank #tTank,body.has-spider #tSpd,body.has-robot #tRobot{display:flex}
 body.tankForm #tUp{display:flex}
 .pu-spider i{position:absolute;left:30px;top:20px;width:40px;height:30px;border-radius:50%;background:#2a1a10;border:2px solid #000;box-shadow:-14px 6px 0 -6px #2a1a10}
 .pu-spider b{position:absolute;left:8px;top:28px;width:80px;height:4px;background:#1a100a;box-shadow:0 8px 0 #1a100a,0 -8px 0 #1a100a}
@@ -275,11 +275,12 @@ body.mobile #mission{font-size:8px}
     <div><b>A D / ← →</b> STYR</div>
     <div><b>SPACE</b> HANDBROMS</div>
     <div><b>V</b> BYT KAMERA</div>
-    <div><b>F / C / X</b> RYMDSKEPP / TANK / SPINDEL</div>
+    <div><b>F / C / X / Q</b> RYMDSKEPP / TANK / SPINDEL / TRANSFORMER</div>
     <div><b>H</b> TUTA · NÄRA EN RIVAL: TEAM ELLER FIENDE</div>
     <div><b>M</b> KARTA · KLICKA = VÄGPUNKT</div>
     <div><b>2</b> DYK / UPP TILL YTAN</div>
     <div><b>SPACE / SHIFT</b> STIG / SJUNK (FLYG)</div>
+    <div><b>TRANSFORMER:</b> W/S GÅ · A/D SVÄNG · SPACE HOPPA</div>
     <div><b>SPINDEL:</b> SPACE NÄTSVING · SHIFT HOPP · <b>G</b> NÄT PÅ BIL</div>
     <div><b>K</b> LJUD AV/PÅ</div>
     <div><b>P</b> PIXELLÄGE</div>
@@ -357,6 +358,7 @@ body.mobile #mission{font-size:8px}
   <div id="tUfo" class="tbtn">UFO</div>
   <div id="tTank" class="tbtn">TANK</div>
   <div id="tSpd" class="tbtn">SPIN<br>DEL</div>
+  <div id="tRobot" class="tbtn">ROBOT</div>
   <div id="tShoot" class="tbtn">SKJUT<br>NÄT</div>
   <button id="tPause">II</button>
   <button id="tCam">CAM</button>
@@ -418,5 +420,6 @@ body.mobile #mission{font-size:8px}
 <script src="nuke.js"></script>
 <script src="map.js"></script>
 <script src="rivals.js"></script>
+<script src="kaiju.js"></script>
 </body>
 </html>

@@ -103,22 +103,28 @@ const M = {
   lbOffB: new THREE.MeshBasicMaterial({ color: 0x111155 }),
 };
 // ---------------------------------------------------------------- glossy car paint: a live reflection of the
-// world around the player (cube camera, ping-pong targets so a car never samples the map it is drawn into)
-const ENV = { rt: [], cam: [], i: 0, frame: 0, show: null };
+// world around the player (cube camera, ping-pong targets so a car never samples the map it is drawn into).
+// Perf: one cube face per refresh step (every 2nd frame, every 4th on mobile -> full refresh in 12/24
+// frames), the cube camera only sees 160 m, and the sun's shadow map is never rendered for these passes.
+const ENV = { rt: [], cam: [], i: 0, frame: 0, face: 0, show: null };
 for (let k = 0; k < 2; k++) {
   const rt = new THREE.WebGLCubeRenderTarget(IS_MOBILE ? 64 : 128, { format: THREE.RGBFormat, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  ENV.rt.push(rt); ENV.cam.push(new THREE.CubeCamera(.5, 420, rt));
+  ENV.rt.push(rt); ENV.cam.push(new THREE.CubeCamera(.5, 160, rt));
 }
 M.car = ps1(new THREE.MeshPhongMaterial({ vertexColors: true, envMap: ENV.rt[0].texture, combine: THREE.MixOperation, reflectivity: .3, shininess: 70, specular: 0x666666 }));
 function updateEnvMap(force) {
-  if (!player || (!force && ++ENV.frame % (IS_MOBILE ? 8 : 3))) return;
-  const nx = (ENV.i + 1) % 2, cam = ENV.cam[nx], r = player.obj.root, vis = r.visible;
-  cam.position.set(player.x, player.y + 1.4, player.z);
+  if (!player || (!force && ++ENV.frame % (IS_MOBILE ? 4 : 2))) return;
+  const nx = (ENV.i + 1) % 2, cam = ENV.cam[nx], rt = ENV.rt[nx], r = player.obj.root, vis = r.visible;
+  cam.position.set(player.x, player.y + 1.4, player.z); cam.updateMatrixWorld();
   r.visible = false;
   const sky = scene.userData.sky, sp = sky.position.clone(); sky.position.copy(cam.position);
-  cam.update(renderer, scene);
+  const cur = renderer.getRenderTarget(), from = force ? 0 : ENV.face, to = force ? 6 : ENV.face + 1;
+  renderer.shadowMap.needsUpdate = false;   // shadows are only rendered for the main view (see loop)
+  for (let f = from; f < to; f++) { renderer.setRenderTarget(rt, f); renderer.render(scene, cam.children[f]); }
+  renderer.setRenderTarget(cur);
   sky.position.copy(sp); r.visible = vis;
-  ENV.i = nx; M.car.envMap = ENV.rt[nx].texture;
+  ENV.face = force ? 0 : (ENV.face + 1) % 6;
+  if (ENV.face === 0) { ENV.i = nx; M.car.envMap = rt.texture; }
 }
 
 // ---------------------------------------------------------------- geometry helpers
@@ -550,7 +556,9 @@ function buildCity() {
 let SUN = null;
 const SHADOWS = !IS_MOBILE && !/[?&]noshadow/.test(location.search), SH_R = 85;
 const SUN_DIR = new THREE.Vector3(.6, 1, .35).normalize();
-if (SHADOWS) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; }
+// perf: the shadow map is rendered by hand every 2nd frame (loop), never for reflection passes
+if (SHADOWS) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; }
+let shadowF = 0;
 const _sb = new THREE.Box3();
 function setupShadows(root) {
   if (!SHADOWS) return;
@@ -1183,7 +1191,7 @@ function startWorld() {
     for (let i = 0; i < 5; i++) makeAI('police', true, true);
   }
   for (const c of traffic) { if (c.reinforcement) { c.mode = 'off'; c.obj.root.visible = false; resetCarVisual(c); } else spawnPath(c, 90); }
-  resetLife(); resetSea(); resetFauna(); resetPoliceHeli(); resetPowerups(); resetWaves(); resetSeaBoss(); resetNuke(); resetRivals(); resetRoute();
+  resetLife(); resetSea(); resetFauna(); resetPoliceHeli(); resetPowerups(); resetWaves(); resetSeaBoss(); resetNuke(); resetKaiju(); resetRivals(); resetRoute();
   wantedT = 0; felony = 0; wanted = false; reinfT = 0; bustT = 0; wreckT = 0; shake = 0; prevInter = false;
   Object.assign(stats, { time: 0, dist: 0, top: 0, hits: 0, peds: 0, crowns: 0, cops: 0, hippos: 0, crocs: 0, boss: 0, seaKills: 0, mutants: 0 });
   skidCount = 0; skidGeo.setDrawRange(0, 0);
@@ -1214,7 +1222,7 @@ function update(dt) {
   const inp = {
     thr: !!(keys.KeyW || keys.ArrowUp), brk: !!(keys.KeyS || keys.ArrowDown), hb: !!keys.Space,
     steer: (keys.KeyA || keys.ArrowLeft ? 1 : 0) - (keys.KeyD || keys.ArrowRight ? 1 : 0),
-    up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyQ || touch.down),
+    up: !!(keys.Space || keys.KeyE || touch.up), dn: !!(keys.ShiftLeft || keys.ShiftRight || touch.down),
     web: !!(keys.Mouse0 || touch.web), shoot: !!(keys.KeyG || touch.shoot),
   };
   if (p.spider) { // spider: SPACE swings on the web, SHIFT jumps
@@ -1294,6 +1302,7 @@ function update(dt) {
   updateWaves(dt);
   updateSeaBoss(dt);
   updateNuke(dt);
+  updateKaiju(dt);
   updateRivals(dt);
   updateRoute(dt);
   if (wanted && !wasWanted) reinfT = 10;
@@ -1527,15 +1536,16 @@ function updateCamera(dt) {
     camera.position.lerp(_cp, Math.min(1, dt * 6));
     _look.set(p.x + fx * 6, p.y + 1.6, p.z + fz * 6);
   } else if (camMode === 2) {
-    _cp.set(p.x + Math.sin(p.h) * .3, p.y + 1.3 + ride + p.susY, p.z + Math.cos(p.h) * .3);
+    const rh = isRobot(p) ? 3.6 * clamp(p.form.t, 0, 1) : 0;   // transformer: look out of the head
+    _cp.set(p.x + Math.sin(p.h) * .3, p.y + 1.3 + ride + p.susY + rh, p.z + Math.cos(p.h) * .3);
     camera.position.copy(_cp);
-    _look.set(p.x + Math.sin(p.h) * 20, p.y + 1.1 + ride, p.z + Math.cos(p.h) * 20);
+    _look.set(p.x + Math.sin(p.h) * 20, p.y + 1.1 + ride + rh, p.z + Math.cos(p.h) * 20);
   } else {
-    const tk = isTank(p) ? 1 : 0, big = tk ? 0 : Math.max(0, (p.obj.L || 4.5) - 5) * .9 + Math.max(0, (p.obj.roof || 1.3) - 1.6) * 1.4;   // buses & fire trucks get a longer, higher camera
-    const dist = (camMode === 0 ? 8.5 : 14) + ride * 2.2 + tk * 4 + big, hgt = (camMode === 0 ? 3.2 : 6) + ride * 1.6 + tk * 1.8 + big * .45;
+    const tk = isTank(p) ? 1 : 0, rb = isRobot(p) ? clamp(p.form.t, 0, 1) : 0, big = tk || rb ? 0 : Math.max(0, (p.obj.L || 4.5) - 5) * .9 + Math.max(0, (p.obj.roof || 1.3) - 1.6) * 1.4;   // buses & fire trucks get a longer, higher camera
+    const dist = (camMode === 0 ? 8.5 : 14) + ride * 2.2 + tk * 4 + rb * 4.5 + big, hgt = (camMode === 0 ? 3.2 : 6) + ride * 1.6 + tk * 1.8 + rb * 3.2 + big * .45;
     _cp.set(p.x - fx * dist, p.y + hgt, p.z - fz * dist);
     camera.position.lerp(_cp, Math.min(1, dt * 9));
-    _look.set(p.x + fx * 4, p.y + 1.3 + ride, p.z + fz * 4);
+    _look.set(p.x + fx * 4, p.y + 1.3 + ride + rb * 2.6, p.z + fz * 4);
   }
   if (shake > 0) { camera.position.x += rand(-1, 1) * shake * .4; camera.position.y += rand(-1, 1) * shake * .3; shake = Math.max(0, shake - dt * 2.2); }
   { let gy = groundH(camera.position.x, camera.position.z); if (p.air && camera.position.x > WATER_X) gy = Math.max(gy, .2); if (camera.position.y < gy + .8) camera.position.y = gy + .8; }
@@ -1555,9 +1565,10 @@ function updateCamera(dt) {
 function updateAudio(dt, inp) {
   if (!AudioSys.ctx) return;
   const p = player;
-  if (engineSnd) { if (p.form && !(isTank(p) && !p.air)) engineSnd.setVol(0); else engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load); } // a car-tank keeps its own engine sound
+  // cars are silent (engine + tyre screech removed on request); only aircraft keep their engine sound
+  if (engineSnd) { if (p.form || !p.air) engineSnd.setVol(0); else engineSnd.update(p.rpm, wreckT > 0 ? 0 : p.load); }
   const t = AudioSys.ctx.currentTime;
-  AudioSys.scrG.gain.setTargetAtTime(p.skidding && surfaceAt(p.x, p.z) !== 'sand' ? clamp(.08 + p.slip * .03, 0, .32) : 0, t, .04);
+  AudioSys.scrG.gain.value = 0;
   let nd = 1e9, nc = null;
   for (const c of traffic) if (c.mode === 'chase') { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < nd) { nd = d; nc = c; } }
   if (nc) {
@@ -1565,9 +1576,7 @@ function updateAudio(dt, inp) {
     AudioSys.sirO.frequency.setTargetAtTime(ph < 2.4 ? 620 + 520 * Math.sin(ph / 2.4 * Math.PI) : (Math.floor(ph * 8) % 2 ? 1150 : 820), t, .02);
     AudioSys.sirG.gain.setTargetAtTime(.22 * clamp(1 - nd / 260, .08, 1), t, .1);
   } else AudioSys.sirG.gain.setTargetAtTime(0, t, .2);
-  let td = 1e9, tc = null;
-  for (const c of traffic) if (c.mode === 'path' && c.v > 2) { const d = Math.hypot(c.x - p.x, c.z - p.z); if (d < td) { td = d; tc = c; } }
-  if (tc) AudioSys.traffic.update(1100 + tc.v * 170, .3); AudioSys.traffic.setVol(tc ? .2 * clamp(1 - td / 45, 0, 1) : 0);
+  AudioSys.traffic.setVol(0);   // passing traffic is silent too
 }
 
 // ---------------------------------------------------------------- HUD
@@ -1618,6 +1627,7 @@ function drawMinimap() {
   drawWaveMap(g);
   drawBossMap(g);
   drawNukeMap(g);
+  drawKaijuMap(g);
   drawRouteMap(g, k);
   drawRivalsMap(g);
   const blink = Math.floor(performance.now() / 200) % 2;
@@ -1644,6 +1654,7 @@ function drawHUD() {
   $('dmg').style.width = (player.damage * 100) + '%';
   $('fel').style.width = (felony * 100) + '%';
   if (isTank(player)) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = player.form.cd > 0 ? 'TANK · LADDAR...' : 'TANK · SPACE = SKJUT'; }
+  else if (isRobot(player)) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = player.vf > ROBOT_TOP - 1 ? 'TRANSFORMER · FULL FART!' : `TRANSFORMER · ${Math.round(Math.max(0, player.vf) * 3.6)} KM/H`; }
   else if (isUfo(player)) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `RYMDSKEPP · HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M`; }
   else if (player.spider) { const d = $('depth'), agl = Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z)))); d.classList.toggle('hidden', agl < 2); d.textContent = `HÖJD ${agl} M`; }
   else if (player.air) { const d = $('depth'); d.classList.remove('hidden'); d.textContent = `HÖJD ${Math.max(0, Math.round(player.y - Math.max(0, groundH(player.x, player.z))))} M` + (player.air === 'plane' ? ` · GAS ${Math.round(player.thr * 100)}%` : ''); }
@@ -1829,8 +1840,10 @@ addEventListener('keydown', e => {
       if (e.code === 'KeyF') toggleForm('ufo');
       if (e.code === 'KeyC') toggleForm('tank');
       if (e.code === 'KeyX') toggleForm('spider');
+      if (e.code === 'KeyQ') toggleForm('robot');
       if (e.code === 'KeyB' && WV.st === 'idle' && !NK.active && !SEA.bossDead) startHippoWave(Math.random() < .5 ? 'hippo' : 'croc');
       if (e.code === 'KeyN' && WV.st === 'idle' && !NK.active) startNuke();
+      if (e.code === 'KeyJ' && WV.st === 'idle' && !NK.active) startKaiju();
       if (e.code === 'KeyH') { AudioSys.horn(.3); rivalHonk(); }
       if (e.code === 'KeyM') openMap();
       if (e.code === 'Digit2' || e.code === 'Numpad2') toggleDive();
@@ -1883,6 +1896,7 @@ function stickMove(x, y) {
   $('tUfo').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('ufo'); });
   $('tTank').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('tank'); });
   $('tSpd').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('spider'); });
+  $('tRobot').addEventListener('pointerdown', e => { e.preventDefault(); toggleForm('robot'); });
   $('tPause').addEventListener('click', () => { if (screen === 'play') setScreen('pause'); });
   $('tCam').addEventListener('click', () => { camMode = (camMode + 1) % 3; });
   $('tMap').addEventListener('click', () => { if (MAP.open) closeMap(); else openMap(); });
@@ -1898,7 +1912,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   if (screen === 'play' && (PU.choosing || RV.ask || MAP.open)) { if (MAP.open) drawBigMap(); renderer.render(scene, camera); }
-  else if (screen === 'play') { update(dt); if (screen === 'play') drawHUD(); renderer.render(scene, camera); }
+  else if (screen === 'play') { update(dt); if (screen === 'play') drawHUD(); if (SHADOWS && !(++shadowF & 1)) renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); }
   else if (screen === 'pause' || screen === 'over') renderer.render(scene, camera);
   else if (screen !== 'loading') { updateShowroom(dt); if (ENV.show) M.car.envMap = ENV.show.texture; renderer.render(showScene, showCam); }
 }

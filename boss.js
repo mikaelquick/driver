@@ -201,7 +201,7 @@ function krakenDie() {
   B.st = 'dead'; B.deadT = 0; SEA.bossDead = true; B.grabbing = -1;
   $('bossBar').classList.add('hidden');
   showMsg('KRAKEN BESEGRAD! HAVET ÄR LUGNT', 4, '#39ff88');
-  addXP(80); stats.boss = (stats.boss || 0) + 1;
+  addXP(80); stats.boss = (stats.boss || 0) + 1; bossReward();
   if (AudioSys.ctx) AudioSys.krakenRoar(1.3);
   for (let i = 0; i < 3 && i < PU.crowns.length; i++) { // reward crowns floating above the corpse
     const cr = PU.crowns[i], a = i / 3 * 6.28;
